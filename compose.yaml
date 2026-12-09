@@ -12,9 +12,11 @@ services:
       POSTGRES_DB: "${POSTGRES_DB:?set POSTGRES_DB in .env (copy .env.example)}"
     volumes:
       - pgdata:/var/lib/postgresql/data
-    # Loopback only: the database is never published beyond the host.
+    # Loopback only: the database is never published beyond the host. The host
+    # port is configurable (POSTGRES_PORT) because the host may already run
+    # Postgres on 5432; the container port always stays 5432.
     ports:
-      - "127.0.0.1:5432:5432"
+      - "127.0.0.1:${POSTGRES_PORT:-5432}:5432"
     healthcheck:
       # Interpolated from the same .env values the container receives, so no
       # shell-side `$$` escaping is needed for the check to see them.

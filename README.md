@@ -15,7 +15,7 @@ cp .env.example .env
 docker compose up -d --build
 ```
 
-`POSTGRES_USER`, `POSTGRES_PASSWORD`, and `POSTGRES_DB` are all required. Compose interpolates each with a required-value guard, so it refuses to start if any is unset.
+`POSTGRES_USER`, `POSTGRES_PASSWORD`, and `POSTGRES_DB` are all required. Compose interpolates each with a required-value guard, so it refuses to start if any is unset. If something on the host already listens on 5432, set `POSTGRES_PORT` to a free port in `.env` before starting; the container port stays 5432 and the binding stays loopback-only.
 
 ```sh
 curl http://localhost:8347/healthz
@@ -50,7 +50,7 @@ The app is published on all host interfaces (`"${APP_PORT:-8347}:8347"`) by defa
 | --- | --- |
 | `app` | Next.js standalone web runtime, `node server.js`, published on host port `${APP_PORT:-8347}`. |
 | `worker` | Same image, command `node dist/worker.js`; logs a heartbeat every `WORKER_HEARTBEAT_MS`, default `30000` (30 s). |
-| `postgres` | `postgres:17-alpine`, bound to `127.0.0.1:5432` only, data in the `pgdata` volume. |
+| `postgres` | `postgres:17-alpine`, bound to `127.0.0.1:${POSTGRES_PORT:-5432}` only, data in the `pgdata` volume. |
 
 `app` and `worker` are two entrypoints of one image (`beavstead:dev`), not two images. Neither uses the database yet: `app` has no database client and deliberately no `depends_on` on `postgres`.
 
