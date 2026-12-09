@@ -1,0 +1,99 @@
+# Beavstead
+
+A self-hosted household dashboard, currently at the scaffolding stage: it boots, reports health, and does nothing else yet.
+
+## Requirements
+
+- Docker Engine with Compose v2 (`docker compose version`).
+- The BuildKit buildx plugin, so `docker buildx version` answers. The image uses a `# syntax=docker/dockerfile:1` directive and a BuildKit cache mount for the pnpm store, so a Docker without buildx cannot build it. Some distributions ship Compose without it — Ubuntu and Debian's `docker.io` package in particular — so if `docker buildx version` does not answer, install the `docker-buildx-plugin` package.
+
+## Quick start
+
+```sh
+cp .env.example .env
+# edit .env: set POSTGRES_PASSWORD (and POSTGRES_USER / POSTGRES_DB if you want)
+docker compose up -d --build
+```
+
+`POSTGRES_USER`, `POSTGRES_PASSWORD`, and `POSTGRES_DB` are all required. Compose interpolates each with a required-value guard, so it refuses to start if any is unset.
+
+```sh
+curl http://localhost:8347/healthz
+```
+
+The endpoint returns compact JSON in this shape:
+
+```json
+{"status":"ok","profile":"selfhosted","version":"0.1.0","hostedFeatures":"disabled"}
+```
+
+The image build and this compose stack have not yet been run on a clean host, so treat the steps above as the intended path rather than a certified one.
+
+## Profiles
+
+`PROFILE` selects the deployment profile for both `app` and `worker`; both default to `selfhosted`.
+
+| Value | Behaviour today |
+| --- | --- |
+| `selfhosted` (default) | The normal single-household deployment. |
+| `hosted` | Boots with no control plane configured and logs that hosted-only features are disabled. The hosted features themselves arrive later; `/healthz` still reports `"hostedFeatures": "disabled"` under both profiles. |
+
+Any other value fails startup with a message naming the rejected value.
+
+The container listens on **8347**. On the host, only the published port is overridable, via `APP_PORT` (`"${APP_PORT:-8347}:8347"`); the container port stays 8347.
+
+## What runs
+
+| Service | What it is |
+| --- | --- |
+| `app` | Next.js standalone web runtime, `node server.js`, published on host port `${APP_PORT:-8347}`. |
+| `worker` | Same image, command `node dist/worker.js`; logs a heartbeat every `WORKER_HEARTBEAT_MS`, default `30000` (30 s). |
+| `postgres` | `postgres:17-alpine`, bound to `127.0.0.1:5432` only, data in the `pgdata` volume. |
+
+`app` and `worker` are two entrypoints of one image (`beavstead:dev`), not two images. Neither uses the database yet: `app` has no database client and deliberately no `depends_on` on `postgres`.
+
+## Bring your own tunnel
+
+Beavstead serves plain HTTP on 8347 and deliberately ships no tunnel, reverse proxy, or VPN, so the operator picks one without being locked into a provider. The contract is one sentence: anything that can dial out from this stack or reach the host on 8347 can sit in front of it.
+
+The two examples below are illustrative and unsupported — they are not tested, not maintained, and not part of this repository.
+
+**(a) A tunnel container in your own compose override.** Add the service yourself and point its ingress at `http://app:8347`; the compose service name resolves inside the stack network.
+
+```yaml
+# compose.override.yaml — illustrative, unsupported
+services:
+  cloudflared:
+    image: cloudflare/cloudflared:latest
+    restart: unless-stopped
+    command: tunnel --no-autoupdate run --token ${CLOUDFLARE_TUNNEL_TOKEN}
+    depends_on: [app]
+```
+
+**(b) A host-level tunnel.** Run Tailscale or ngrok on the host and forward to the published port.
+
+```sh
+# illustrative, unsupported
+ngrok http 127.0.0.1:8347
+```
+
+TLS, hostnames, and authentication at the edge are the ingress layer's responsibility. The app reads `PROFILE` (plus `PORT` and `HOSTNAME` for the listener, and `WORKER_HEARTBEAT_MS` in the worker) and no provider-specific ingress settings exist, so replacing the ingress never touches application configuration.
+
+## Development
+
+```sh
+pnpm install
+pnpm dev              # Next.js dev server on http://localhost:8347
+pnpm test             # vitest run
+pnpm lint             # eslint .
+pnpm typecheck        # next typegen && tsc --noEmit
+pnpm build            # next build -> .next/standalone
+pnpm build:worker     # esbuild -> dist/worker.js
+pnpm verify:profiles  # needs pnpm build first
+```
+
+Node 24 (`engines.node`) and pnpm 10.33.2 (pinned by `packageManager`; `corepack enable pnpm` resolves it). `pnpm verify:profiles` runs the built standalone server under `selfhosted` and `hosted` on loopback ports, asserts the `/healthz` contract for both, and checks that an unsupported profile exits non-zero.
+
+## License
+
+AGPL-3.0; see [LICENSE](LICENSE). Contributions require DCO sign-off: commit with `git commit -s`.
