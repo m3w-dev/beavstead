@@ -385,3 +385,28 @@ it(
   },
   TEST_TIMEOUT_MS,
 );
+
+it(
+  'rejects an out-of-range WORKER_HEARTBEAT_MS at boot without starting or heartbeating',
+  async () => {
+    // 2^31 overflows setInterval, which Node clamps to 1 ms: accepting it would
+    // flood the log, so the worker must refuse to boot instead.
+    const worker = spawnWorker({
+      PROFILE: 'selfhosted',
+      WORKER_HEARTBEAT_MS: '2147483648',
+    });
+    try {
+      const exit = await worker.waitForExit(INVALID_PROFILE_TIMEOUT_MS);
+      expect(typeof exit.code).toBe('number');
+      expect(exit.code).not.toBe(0);
+      expect(worker.output()).toContain('invalid configuration');
+      expect(worker.output()).toContain('2147483648');
+      // Rejected before boot: no start line and no heartbeat may ever appear.
+      expect(worker.output()).not.toContain('worker started');
+      expect(worker.output()).not.toContain('worker heartbeat');
+    } finally {
+      await worker.dispose();
+    }
+  },
+  TEST_TIMEOUT_MS,
+);

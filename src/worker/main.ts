@@ -10,6 +10,7 @@
  * - SIGTERM and SIGINT stop the heartbeat and exit 0.
  */
 import { readConfig, type ProfileConfig } from '@/lib/config';
+import { exitOnConfigError } from '@/lib/fatal';
 import { hostedBootNotice } from '@/lib/health';
 import { VERSION } from '@/lib/version';
 import { InvalidHeartbeatError, resolveHeartbeatMs } from '@/lib/worker-config';
@@ -23,22 +24,6 @@ function stop(): void {
     heartbeat = undefined;
   }
   process.exit(0);
-}
-
-/**
- * Write a configuration failure to stderr and exit once the write flushes.
- *
- * `process.exit` cannot run immediately after `process.stderr.write`: pipe
- * writes are asynchronous, so exiting synchronously can truncate the line
- * exactly where Docker captures it. The callback runs after the write drains.
- * The returned promise never settles, so awaiting it blocks further boot work.
- */
-function exitOnConfigError(detail: string): Promise<never> {
-  return new Promise<never>(() => {
-    process.stderr.write(`[beavstead] invalid configuration: ${detail}\n`, () => {
-      process.exit(1);
-    });
-  });
 }
 
 async function start(): Promise<void> {
