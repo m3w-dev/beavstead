@@ -1,0 +1,55 @@
+name: beavstead
+
+services:
+  postgres:
+    image: postgres:17-alpine
+    restart: unless-stopped
+    environment:
+      # Required, no empty-string fallback: Compose must fail loudly rather than
+      # let the Postgres image start with a blank superuser/password/database.
+      POSTGRES_USER: "${POSTGRES_USER:?set POSTGRES_USER in .env (copy .env.example)}"
+      POSTGRES_PASSWORD: "${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env (copy .env.example)}"
+      POSTGRES_DB: "${POSTGRES_DB:?set POSTGRES_DB in .env (copy .env.example)}"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    # Loopback only: the database is never published beyond the host.
+    ports:
+      - "127.0.0.1:5432:5432"
+    healthcheck:
+      # Interpolated from the same .env values the container receives, so no
+      # shell-side `$$` escaping is needed for the check to see them.
+      test: ["CMD-SHELL", "pg_isready -U \"${POSTGRES_USER:?set POSTGRES_USER in .env (copy .env.example)}\" -d \"${POSTGRES_DB:?set POSTGRES_DB in .env (copy .env.example)}\""]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+
+  app:
+    build: .
+    image: beavstead:dev
+    restart: unless-stopped
+    environment:
+      PROFILE: ${PROFILE:-selfhosted}
+      PORT: "8347"
+    ports:
+      - "${APP_PORT:-8347}:8347"
+    # Intentionally no depends_on postgres: the application holds no database
+    # client yet (BEAV-2 owns that). A health dependency on an unused database
+    # would claim a relationship the code does not have.
+
+  worker:
+    # Same image as `app`; only the command differs. Do not add a second build.
+    image: beavstead:dev
+    command: ["node", "dist/worker.js"]
+    restart: unless-stopped
+    environment:
+      PROFILE: ${PROFILE:-selfhosted}
+      WORKER_HEARTBEAT_MS: ${WORKER_HEARTBEAT_MS:-30000}
+    depends_on:
+      - app
+
+# Ingress (reverse proxy, tunnel, VPN) is the operator's concern and lives
+# outside this stack. The default stack is exactly postgres, app, and worker.
+
+volumes:
+  pgdata:

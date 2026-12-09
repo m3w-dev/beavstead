@@ -15,7 +15,8 @@
     "lint": "eslint .",
     "typecheck": "next typegen && tsc --noEmit",
     "test": "vitest run",
-    "test:watch": "vitest"
+    "test:watch": "vitest",
+    "verify:profiles": "node scripts/verify-profiles.mjs"
   },
   "dependencies": {
     "next": "16.5.1",
