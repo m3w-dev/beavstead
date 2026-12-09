@@ -17,10 +17,13 @@
     "typecheck": "next typegen && tsc --noEmit",
     "test": "vitest run",
     "test:watch": "vitest",
+    "test:db": "BEAVSTEAD_TEST_PG=1 vitest run",
+    "db:migrate": "node --env-file-if-exists=.env src/db/migrate.ts",
     "verify:profiles": "node scripts/verify-profiles.mjs"
   },
   "dependencies": {
     "next": "16.5.1",
+    "postgres": "3.4.7",
     "react": "19.3.1",
     "react-dom": "19.3.1"
   },
