@@ -1,0 +1,12 @@
+node_modules
+.next
+dist
+.git
+.gitignore
+.dockerignore
+.env*
+coverage
+README.md
+*.md
+.vscode
+.idea

@@ -1,0 +1,28 @@
+# dependencies
+node_modules
+
+# next.js build output
+.next
+
+# worker bundle output
+dist
+
+# test coverage
+coverage
+
+# env files (keep the example)
+.env
+.env.*
+!.env.example
+
+# generated type declarations
+next-env.d.ts
+
+# typescript incremental build info
+*.tsbuildinfo
+
+# os / editor noise
+.DS_Store
+
+# Next.js may auto-generate this; never ship it
+AGENTS.md

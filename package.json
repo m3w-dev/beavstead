@@ -1,0 +1,35 @@
+{
+  "name": "beavstead",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "packageManager": "pnpm@10.33.2",
+  "engines": {
+    "node": ">=24"
+  },
+  "scripts": {
+    "dev": "next dev -p 8347",
+    "build": "next build",
+    "build:worker": "esbuild src/worker/main.ts --bundle --platform=node --format=esm --target=node24 --outfile=dist/worker.js",
+    "start": "node .next/standalone/server.js",
+    "lint": "eslint .",
+    "typecheck": "next typegen && tsc --noEmit",
+    "test": "vitest run",
+    "test:watch": "vitest"
+  },
+  "dependencies": {
+    "next": "16.5.1",
+    "react": "19.3.1",
+    "react-dom": "19.3.1"
+  },
+  "devDependencies": {
+    "@types/node": "^24.19.4",
+    "@types/react": "^19",
+    "@types/react-dom": "^19",
+    "esbuild": "0.28.2",
+    "eslint": "10.16.0",
+    "eslint-config-next": "16.5.1",
+    "typescript": "6.0.3",
+    "vitest": "5.1.2"
+  }
+}
