@@ -38,10 +38,17 @@ services:
     # would claim a relationship the code does not have.
 
   worker:
-    # Same image as `app`; only the command differs. Do not add a second build.
+    # Same image and tag as `app`; both declare the same build context so a
+    # single `docker compose build`/`up` yields one image whichever service is
+    # named.
+    build: .
     image: beavstead:dev
     command: ["node", "dist/worker.js"]
     restart: unless-stopped
+    # The image HEALTHCHECK probes an HTTP endpoint; the worker has no HTTP
+    # surface, so liveness is Docker's own PID 1 check, not that probe.
+    healthcheck:
+      disable: true
     environment:
       PROFILE: ${PROFILE:-selfhosted}
       WORKER_HEARTBEAT_MS: ${WORKER_HEARTBEAT_MS:-30000}

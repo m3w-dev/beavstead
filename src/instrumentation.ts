@@ -2,6 +2,22 @@ import { readConfig, type ProfileConfig } from '@/lib/config';
 import { hostedBootNotice } from '@/lib/health';
 
 /**
+ * Write a configuration failure to stderr and exit once the write flushes.
+ *
+ * `process.exit` cannot run immediately after `process.stderr.write`: pipe
+ * writes are asynchronous, so exiting synchronously can truncate the line
+ * exactly where Docker captures it. The callback runs after the write drains.
+ * The returned promise never settles, so awaiting it blocks `register()`.
+ */
+function exitOnConfigError(detail: string): Promise<never> {
+  return new Promise<never>(() => {
+    process.stderr.write(`[beavstead] invalid configuration: ${detail}\n`, () => {
+      process.exit(1);
+    });
+  });
+}
+
+/**
  * Next.js instrumentation hook, invoked once per server runtime at startup.
  *
  * Contract: resolve the profile, obtain `hostedBootNotice`, and emit it with
@@ -16,8 +32,8 @@ export async function register(): Promise<void> {
     config = readConfig(process.env);
   } catch (error) {
     const detail = error instanceof Error ? error.message : String(error);
-    console.error(`[beavstead] invalid configuration: ${detail}`);
-    process.exit(1);
+    await exitOnConfigError(detail);
+    return;
   }
 
   const notice = hostedBootNotice(config.profile);

@@ -353,6 +353,10 @@ it(
     try {
       await worker.waitForOutput('worker started', BOOT_TIMEOUT_MS);
       expect(worker.stdout()).toContain('profile=hosted');
+      // The hosted boot notice accompanies the start line. `main.ts` writes it
+      // with console.warn, so accept it on either stream.
+      await worker.waitForOutput('hosted-only features are disabled', BOOT_TIMEOUT_MS);
+      expect(worker.output()).toContain('hosted-only features are disabled');
       // A heartbeat proves it did not crash after logging the start line.
       await worker.waitForOutput('worker heartbeat', BOOT_TIMEOUT_MS);
       expect(worker.child.exitCode).toBeNull();

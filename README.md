@@ -5,7 +5,7 @@ A self-hosted household dashboard, currently at the scaffolding stage: it boots,
 ## Requirements
 
 - Docker Engine with Compose v2 (`docker compose version`).
-- The BuildKit buildx plugin, so `docker buildx version` answers. The image uses a `# syntax=docker/dockerfile:1` directive and a BuildKit cache mount for the pnpm store, so a Docker without buildx cannot build it. Some distributions ship Compose without it — Ubuntu and Debian's `docker.io` package in particular — so if `docker buildx version` does not answer, install the `docker-buildx-plugin` package.
+- BuildKit must be available: the image uses a `# syntax=docker/dockerfile:1` directive and a `RUN --mount` cache for the pnpm store, and modern engines provide BuildKit by default. If `docker buildx version` does not answer — it did not on the machine where this stack was built, and Ubuntu and Debian's `docker.io` package ships without the `docker-buildx-plugin` package — install `docker-buildx-plugin`.
 
 ## Quick start
 
@@ -41,6 +41,8 @@ The image build and this compose stack have not yet been run on a clean host, so
 Any other value fails startup with a message naming the rejected value.
 
 The container listens on **8347**. On the host, only the published port is overridable, via `APP_PORT` (`"${APP_PORT:-8347}:8347"`); the container port stays 8347.
+
+The app is published on all host interfaces (`"${APP_PORT:-8347}:8347"`) by default, deliberately: the wall display is a LAN device and must reach the dashboard without a tunnel, so an operator who wants loopback-only should publish `127.0.0.1:${APP_PORT:-8347}:8347` instead.
 
 ## What runs
 

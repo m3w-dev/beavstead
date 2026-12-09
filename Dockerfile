@@ -5,8 +5,9 @@
 # there is deliberately no second image.
 #
 # All stages use the same glibc Node slim image so the pnpm store, native
-# optional dependencies, and the standalone server agree on libc. `24-slim`
-# matches the Node 24 line the toolchain is pinned to (`engines.node`).
+# optional dependencies, and the standalone server agree on libc. The
+# `ARG NODE_VERSION=24-slim` base image pins the Node 24 line; `engines.node`
+# (`>=24`) only sets the floor.
 ARG NODE_VERSION=24-slim
 
 # Base: pnpm via corepack. `packageManager` in package.json pins pnpm@10.33.2,
