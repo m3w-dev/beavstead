@@ -15,7 +15,7 @@ cp .env.example .env
 docker compose up -d --build
 ```
 
-`POSTGRES_USER`, `POSTGRES_PASSWORD`, and `POSTGRES_DB` are all required. Compose interpolates each with a required-value guard, so it refuses to start if any is unset. If something on the host already listens on 5432, set `POSTGRES_PORT` to a free port in `.env` before starting; the container port stays 5432 and the binding stays loopback-only.
+`POSTGRES_USER`, `POSTGRES_PASSWORD`, and `POSTGRES_DB` are all required. Compose interpolates each with a required-value guard, so it refuses to start if any is unset. If something on the host already listens on 5432, set `POSTGRES_PORT` to a free port in `.env` before starting (a bare port number, not `host:port`: a value like `0.0.0.0:5432` is rejected by Compose rather than widening the bind); the container port stays 5432 and the binding stays loopback-only.
 
 ```sh
 curl http://localhost:8347/healthz
@@ -27,7 +27,7 @@ The endpoint returns compact JSON in this shape:
 {"status":"ok","profile":"selfhosted","version":"0.1.0","hostedFeatures":"disabled"}
 ```
 
-The image build and this compose stack have not yet been run on a clean host, so treat the steps above as the intended path rather than a certified one.
+The image build and this compose stack have now been run on a host with a port override — app and Postgres healthy, worker up, `/healthz` returning 200 under both profiles from a single image digest — but not yet on a clean Ubuntu host, so treat the steps above as the intended path rather than a certified one.
 
 ## Profiles
 
