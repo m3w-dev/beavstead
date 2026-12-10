@@ -52,7 +52,7 @@ The app is published on all host interfaces (`"${APP_PORT:-8347}:8347"`) by defa
 | `worker` | Same image, command `node dist/worker.js`; logs a heartbeat every `WORKER_HEARTBEAT_MS`, default `30000` (30 s). |
 | `postgres` | `postgres:17-alpine`, bound to `127.0.0.1:${POSTGRES_PORT:-5432}` only, data in the `pgdata` volume. |
 
-`app` and `worker` are two entrypoints of one image (`beavstead:dev`), not two images. Neither uses the database yet: `app` has no database client and deliberately no `depends_on` on `postgres`.
+`app` and `worker` are two entrypoints of one image (`beavstead:dev`), not two images. The app and worker still hold no database client and still have no `depends_on` on `postgres`; the migration CLI is the first database client in the repository. The application data layer is separate future work.
 
 ## Bring your own tunnel
 
@@ -87,6 +87,8 @@ TLS, hostnames, and authentication at the edge are the ingress layer's responsib
 pnpm install
 pnpm dev              # Next.js dev server on http://localhost:8347
 pnpm test             # vitest run
+pnpm test:db          # vitest run including the Postgres integration suite
+pnpm db:migrate       # apply outstanding migrations to the configured database
 pnpm lint             # eslint .
 pnpm typecheck        # next typegen && tsc --noEmit
 pnpm build            # next build -> .next/standalone
@@ -94,7 +96,19 @@ pnpm build:worker     # esbuild -> dist/worker.js
 pnpm verify:profiles  # needs pnpm build first
 ```
 
-Node 24 (`engines.node`) and pnpm 10.33.2 (pinned by `packageManager`; `corepack enable pnpm` resolves it). `pnpm verify:profiles` runs the built standalone server under `selfhosted` and `hosted` on loopback ports, asserts the `/healthz` contract for both, and checks that an unsupported profile exits non-zero.
+Node 24 (`engines.node`) and pnpm 10.33.2 (pinned by `packageManager`; `corepack enable pnpm` resolves it). `pnpm verify:profiles` runs the built standalone server under `selfhosted` and `hosted` on loopback ports, asserts the `/healthz` contract for both, and checks that an unsupported profile exits non-zero. `pnpm test` runs the unit suite and skips the database suite; `pnpm test:db` runs the full suite including the Postgres integration tests and requires PostgreSQL server binaries (`initdb`, `pg_ctl`), by default under `/usr/lib/postgresql/16/bin`, overridable with `BEAVSTEAD_PG_BIN`.
+
+## Migrations
+
+Migration files live in `src/db/migrations/` as numeric-prefixed `.sql` files. `pnpm db:migrate` applies outstanding files in numeric order, each in its own transaction, under a session advisory lock, so two runners cannot apply concurrently. A fresh database reaches the full schema with one run; a second run applies nothing.
+
+Migrations are forward-only and additive: never edit an applied file. The runner records a SHA-256 checksum for each applied migration and refuses to run if an applied file changed or disappeared. There is no rollback tooling.
+
+Exactly one household is seeded, enforced by a unique index on a constant expression.
+
+`pnpm db:migrate` uses `DATABASE_URL` when set. Otherwise it builds a URL from `POSTGRES_USER`, `POSTGRES_PASSWORD`, and `POSTGRES_DB`, with `POSTGRES_HOST` (default `127.0.0.1`) and `POSTGRES_PORT` (default `5432`). From the host against the Compose stack, set `POSTGRES_HOST=127.0.0.1` and the host `POSTGRES_PORT`. Inside the Compose network, set an explicit `DATABASE_URL=postgres://<user>:<password>@postgres:5432/<db>`, because `POSTGRES_PORT` is the host publish port, not the container port.
+
+The container does not run migrations on boot; the operator runs `pnpm db:migrate`. Wiring migration into container startup belongs to later deployment work.
 
 ## License
 
