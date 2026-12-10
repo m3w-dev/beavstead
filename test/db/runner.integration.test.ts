@@ -11,6 +11,7 @@ import type { PostgresCluster } from './test-support';
 const enabled = process.env.BEAVSTEAD_TEST_PG === '1';
 
 const EXPECTED_PUBLIC_TABLES = [
+  'accounts',
   'audit_log',
   'core_migrations',
   'households',
@@ -22,6 +23,7 @@ const EXPECTED_PUBLIC_TABLES = [
   'secrets',
   'sessions',
   'users',
+  'verifications',
 ] as const;
 
 let cluster: PostgresCluster | undefined;
@@ -80,6 +82,45 @@ async function relationExists(databaseUrl: string, name: string): Promise<boolea
   });
 }
 
+interface ColumnContract {
+  readonly dataType: string;
+  readonly nullable: boolean;
+  readonly hasDefault: boolean;
+}
+
+/** Column contracts for one public table, keyed by column name. */
+async function columnContracts(
+  databaseUrl: string,
+  table: string,
+): Promise<Record<string, ColumnContract>> {
+  return withSql(databaseUrl, async (sql) => {
+    const rows = await sql<
+      {
+        column_name: string;
+        data_type: string;
+        is_nullable: 'YES' | 'NO';
+        column_default: string | null;
+      }[]
+    >`
+      select column_name, data_type, is_nullable, column_default
+      from information_schema.columns
+      where table_schema = 'public' and table_name = ${table}
+      order by column_name
+    `;
+
+    return Object.fromEntries(
+      rows.map((row) => [
+        row.column_name,
+        {
+          dataType: row.data_type,
+          nullable: row.is_nullable === 'YES',
+          hasDefault: row.column_default !== null,
+        },
+      ]),
+    );
+  });
+}
+
 describe.skipIf(!enabled)('migration runner (integration)', () => {
   beforeAll(async () => {
     cluster = await startPostgresCluster();
@@ -104,6 +145,81 @@ describe.skipIf(!enabled)('migration runner (integration)', () => {
       const rows = await coreMigrationRows(databaseUrl);
       expect(rows.map((row) => row.name)).toEqual(files);
       expect(rows).toHaveLength(files.length);
+    },
+    30_000,
+  );
+
+  it(
+    'T-B3-01b provides the columns migration 0003 must guarantee',
+    async () => {
+      const databaseUrl = await db().createDatabase();
+
+      const migrated = runMigrateCli(databaseUrl);
+      expect(migrated.status, migrated.stderr).toBe(0);
+
+      const accounts = await columnContracts(databaseUrl, 'accounts');
+      expect(Object.keys(accounts)).toEqual(
+        expect.arrayContaining([
+          'id',
+          'account_id',
+          'provider_id',
+          'user_id',
+          'access_token',
+          'refresh_token',
+          'id_token',
+          'access_token_expires_at',
+          'refresh_token_expires_at',
+          'scope',
+          'password',
+          'created_at',
+          'updated_at',
+        ]),
+      );
+      expect(accounts).toMatchObject({
+        id: { dataType: 'text', nullable: false },
+        account_id: { dataType: 'text', nullable: false },
+        provider_id: { dataType: 'text', nullable: false },
+        user_id: { dataType: 'uuid', nullable: false },
+        access_token_expires_at: { dataType: 'timestamp with time zone', nullable: true },
+      });
+
+      const verifications = await columnContracts(databaseUrl, 'verifications');
+      expect(Object.keys(verifications)).toEqual(
+        expect.arrayContaining([
+          'id',
+          'identifier',
+          'value',
+          'expires_at',
+          'created_at',
+          'updated_at',
+        ]),
+      );
+      expect(verifications).toMatchObject({
+        id: { dataType: 'text', nullable: false },
+        identifier: { dataType: 'text', nullable: false },
+        value: { dataType: 'text', nullable: false },
+        expires_at: { dataType: 'timestamp with time zone', nullable: false },
+      });
+
+      const users = await columnContracts(databaseUrl, 'users');
+      expect(users).toMatchObject({
+        email_verified: { dataType: 'boolean', nullable: false, hasDefault: true },
+        image: { dataType: 'text', nullable: true },
+        updated_at: { dataType: 'timestamp with time zone', nullable: false, hasDefault: true },
+        kind: { dataType: 'text', nullable: false, hasDefault: true },
+      });
+
+      const sessions = await columnContracts(databaseUrl, 'sessions');
+      expect(sessions).toMatchObject({
+        updated_at: { dataType: 'timestamp with time zone', nullable: false, hasDefault: true },
+        ip_address: { dataType: 'text', nullable: true },
+        user_agent: { dataType: 'text', nullable: true },
+      });
+
+      const households = await columnContracts(databaseUrl, 'households');
+      expect(households).toMatchObject({
+        pin_hash: { dataType: 'text', nullable: true },
+      });
     },
     30_000,
   );
