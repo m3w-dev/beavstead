@@ -4,7 +4,7 @@ import * as os from 'node:os';
 import * as path from 'node:path';
 import postgres from 'postgres';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { MIGRATION_LOCK_KEY } from './migrations';
+import { MIGRATION_LOCK_KEY } from '../../src/db/migrations';
 import { repoRoot, runMigrateCli, startPostgresCluster, withSql } from './test-support';
 import type { PostgresCluster } from './test-support';
 

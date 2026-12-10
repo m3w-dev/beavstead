@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { MissingDatabaseConfigError, resolveDatabaseUrl } from './connection';
+import { MissingDatabaseConfigError, resolveDatabaseUrl } from '../../src/db/connection';
 
 /**
  * Next's ambient types additionally require `NODE_ENV`, so every provided
