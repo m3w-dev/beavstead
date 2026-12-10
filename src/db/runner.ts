@@ -10,7 +10,7 @@ import type { AppliedMigration } from './migrations.ts';
 export interface RunMigrationsOptions {
   readonly databaseUrl: string;
   readonly migrationsDir?: URL | string;
-  /** Optional progress sink; defaults to console.log in the CLI. */
+  /** Optional per-migration progress sink; called before each file is applied. */
   readonly log?: (message: string) => void;
 }
 
@@ -38,7 +38,7 @@ export class MigrationApplyError extends Error {
   readonly migrationName: string;
   constructor(migrationName: string, cause: unknown) {
     const detail = cause instanceof Error ? cause.message : String(cause);
-    super(`migration "${migrationName}" failed: ${detail}`);
+    super(`migration "${migrationName}" failed: ${detail}`, { cause });
     this.name = 'MigrationApplyError';
     this.migrationName = migrationName;
   }
@@ -55,8 +55,9 @@ interface LedgerRow {
  *
  * The whole run happens on one reserved connection so the lock and any
  * migration transactions stay on the same session. Planning (drift, missing,
- * and duplicate detection) happens before the first `begin`, so a rejected run
- * never leaves partial DDL behind.
+ * and duplicate detection) happens before any migration transaction begins, so
+ * a rejected run leaves no partial migration DDL behind. (The bootstrap
+ * `core_migrations` ledger may already have been created; that is expected.)
  *
  * @param options - Connection string, optional migrations directory, log sink.
  */
@@ -136,11 +137,15 @@ export async function runMigrations(
           // Cleanup failures must not mask the original error.
         }
       }
-      conn.release();
+      try {
+        conn.release();
+      } catch {
+        // A throwing release must not skip closing the client.
+      }
     }
 
     try {
-      await sql.end();
+      await sql.end({ timeout: 5 });
     } catch {
       // Cleanup failures must not mask the original error.
     }
