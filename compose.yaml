@@ -47,7 +47,10 @@ services:
       BETTER_AUTH_SECRET: "${BETTER_AUTH_SECRET:?set BETTER_AUTH_SECRET in .env (copy .env.example)}"
       # Optional: empty means better-auth uses the request origin.
       BETTER_AUTH_URL: "${BETTER_AUTH_URL:-}"
-      AUTH_COOKIE_SECURE: "${AUTH_COOKIE_SECURE:-false}"
+      # Pass an unset/empty value through rather than forcing false, so the app
+      # derives Secure from BETTER_AUTH_URL (https:// => true). Explicit
+      # true/false in .env still overrides.
+      AUTH_COOKIE_SECURE: "${AUTH_COOKIE_SECURE:-}"
       EMAIL_TRANSPORT: "${EMAIL_TRANSPORT:-console}"
       # Only used when EMAIL_TRANSPORT=resend; empty otherwise.
       RESEND_API_KEY: "${RESEND_API_KEY:-}"
