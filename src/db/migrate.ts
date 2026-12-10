@@ -1,0 +1,17 @@
+import { resolveDatabaseUrl } from './connection.ts';
+import { runMigrations } from './runner.ts';
+
+async function main(): Promise<void> {
+  const databaseUrl = resolveDatabaseUrl(process.env);
+  const migrationsDir = process.env.BEAVSTEAD_MIGRATIONS_DIR;
+  const result = await runMigrations({ databaseUrl, migrationsDir });
+  console.log(
+    `[beavstead] migrations: ${result.applied.length} applied, ${result.alreadyApplied} already present`,
+  );
+}
+
+main().catch((error) => {
+  const detail = error instanceof Error ? error.message : String(error);
+  console.error(`[beavstead] migration failed: ${detail}`);
+  process.exitCode = 1;
+});
