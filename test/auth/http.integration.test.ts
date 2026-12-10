@@ -231,6 +231,29 @@ describe.skipIf(!enabled)('auth HTTP surface (integration)', () => {
 
         const refreshed = sessionCookie(sessionResponse);
         expect(refreshed.attributes.get('max-age')).toBe('900');
+        expect(sessionTokenFromCookie(sessionResponse)).toBe(credentials.token);
+
+        // A browser applies the reissued cookie and keeps using the session.
+        const reusedResponse = await scope.request(GET_SESSION_PATH, {
+          headers: { cookie: `${refreshed.name}=${refreshed.value}` },
+        });
+        expect(reusedResponse.status).toBe(200);
+
+        const reusedBody = await readJson<{
+          session?: { kind?: unknown; expiresAt?: unknown };
+        } | null>(reusedResponse);
+        expect(reusedBody).not.toBeNull();
+        expect(reusedBody?.session?.kind).toBe('device');
+
+        const reusedExpiresAt = reusedBody?.session?.expiresAt;
+        if (typeof reusedExpiresAt !== 'string') {
+          throw new Error(
+            `reused get-session did not return a string expiresAt: ${String(reusedExpiresAt)}`,
+          );
+        }
+        const reusedTtl = new Date(reusedExpiresAt).getTime() - requestedAt;
+        expect(reusedTtl).toBeGreaterThanOrEqual(14 * 60 * 1000);
+        expect(reusedTtl).toBeLessThanOrEqual(16 * 60 * 1000);
       } finally {
         await scope.close();
       }

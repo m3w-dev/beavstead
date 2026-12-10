@@ -170,6 +170,9 @@ export async function createAuth(options: CreateAuthOptions) {
             fieldName: 'kind',
           },
         },
+        // Personal sessions last seven days. Set explicitly so the documented
+        // lifetime does not depend on a Better Auth library default.
+        expiresIn: 7 * 24 * 60 * 60,
         cookieCache: {
           enabled: false,
         },
