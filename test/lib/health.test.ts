@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { buildHealthPayload, hostedBootNotice } from './health';
+import { buildHealthPayload, hostedBootNotice } from '../../src/lib/health';
 
 describe('buildHealthPayload', () => {
   it('reports selfhosted with hosted features disabled', () => {

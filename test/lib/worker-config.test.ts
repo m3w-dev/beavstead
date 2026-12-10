@@ -4,7 +4,7 @@ import {
   InvalidHeartbeatError,
   MAX_HEARTBEAT_MS,
   resolveHeartbeatMs,
-} from './worker-config';
+} from '../../src/lib/worker-config';
 
 /**
  * `resolveHeartbeatMs` only inspects `WORKER_HEARTBEAT_MS`; Next's ambient
