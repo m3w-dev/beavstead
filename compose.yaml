@@ -43,6 +43,10 @@ services:
       # how the app reaches the postgres service from inside Compose.
       POSTGRES_HOST: postgres
       POSTGRES_PORT: "5432"
+      # Optional full override: when set, the app connects to this URL verbatim
+      # instead of building one from POSTGRES_*. Empty is passed through as an
+      # empty string so the app falls through to its POSTGRES_* URL builder.
+      DATABASE_URL: "${DATABASE_URL:-}"
       # Required: better-auth cannot sign cookies without it.
       BETTER_AUTH_SECRET: "${BETTER_AUTH_SECRET:?set BETTER_AUTH_SECRET in .env (copy .env.example)}"
       # Optional: empty means better-auth uses the request origin.
