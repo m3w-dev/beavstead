@@ -14,7 +14,11 @@
 import type { Auth } from 'better-auth';
 import type postgres from 'postgres';
 import { createAuth } from '../../src/auth';
+import type { CreateAuthOptions } from '../../src/auth';
+import { createInvite } from '../../src/auth/invites';
+import type { Invite, Role } from '../../src/auth/invites';
 import type { Mailer } from '../../src/auth/mailer';
+import { hashPin } from '../../src/auth/pin';
 import { runMigrateCli, startPostgresCluster } from '../db/test-support';
 
 /** Base URL the harness tells Better Auth to trust. */
@@ -22,6 +26,15 @@ export const BASE_URL = 'http://localhost:8347';
 
 /** Better Auth's default base path, used to build request URLs. */
 export const AUTH_BASE_PATH = '/api/auth';
+
+/** Endpoint that mails a sign-in code to an invited address. */
+export const SEND_CODE_PATH = `${AUTH_BASE_PATH}/email-otp/send-verification-otp`;
+
+/** Endpoint that exchanges a sign-in code for a session. */
+export const SIGN_IN_PATH = `${AUTH_BASE_PATH}/sign-in/email-otp`;
+
+/** Endpoint that resolves the current session. */
+export const GET_SESSION_PATH = `${AUTH_BASE_PATH}/get-session`;
 
 /** Secret used by the harness; must be at least 32 characters. */
 export const TEST_SECRET = 'beavstead-test-secret-that-is-32-chars';
@@ -64,6 +77,12 @@ export class CapturingMailer implements Mailer {
   }
 }
 
+/** Options accepted by {@link AuthHarness.createScope}. */
+export interface CreateScopeOptions {
+  /** Overrides for the auth instance's rate limiter. Defaults to disabled. */
+  rateLimit?: CreateAuthOptions['rateLimit'];
+}
+
 /** One isolated database plus its booted auth instance. */
 export interface AuthScope {
   readonly auth: Auth;
@@ -78,7 +97,7 @@ export interface AuthScope {
 
 /** A per-file harness that hands out fresh scopes. */
 export interface AuthHarness {
-  createScope(): Promise<AuthScope>;
+  createScope(options?: CreateScopeOptions): Promise<AuthScope>;
   stop(): Promise<void>;
 }
 
@@ -99,7 +118,7 @@ export async function startAuthHarness(): Promise<AuthHarness> {
   const cluster = await startPostgresCluster();
 
   return {
-    async createScope(): Promise<AuthScope> {
+    async createScope(options: CreateScopeOptions = {}): Promise<AuthScope> {
       const databaseUrl = await cluster.createDatabase();
 
       const migrated = runMigrateCli(databaseUrl);
@@ -116,7 +135,7 @@ export async function startAuthHarness(): Promise<AuthHarness> {
         baseURL: BASE_URL,
         mailer,
         cookieSecure: false,
-        rateLimit: { enabled: false },
+        rateLimit: options.rateLimit ?? { enabled: false },
       });
 
       return {
@@ -169,6 +188,117 @@ export async function signInToken(response: Response): Promise<string> {
   return body.token;
 }
 
+/** One parsed `Set-Cookie` header. */
+export interface ParsedSetCookie {
+  /** Cookie name, such as `beavstead.session_token`. */
+  readonly name: string;
+  /** Raw, still percent-encoded cookie value. */
+  readonly value: string;
+  /** Lower-cased attribute names mapped to their values or `true` for flags. */
+  readonly attributes: ReadonlyMap<string, string | true>;
+  /** The original header value. */
+  readonly raw: string;
+}
+
+function parseSetCookie(raw: string): ParsedSetCookie {
+  const parts = raw.split(';');
+  const pair = parts[0];
+  if (pair === undefined) {
+    throw new Error(`malformed Set-Cookie header: ${raw}`);
+  }
+
+  const separator = pair.indexOf('=');
+  if (separator < 1) {
+    throw new Error(`malformed Set-Cookie pair: ${pair}`);
+  }
+
+  const attributes = new Map<string, string | true>();
+  for (const part of parts.slice(1)) {
+    const attribute = part.trim();
+    if (attribute === '') {
+      continue;
+    }
+
+    const equals = attribute.indexOf('=');
+    if (equals < 0) {
+      attributes.set(attribute.toLowerCase(), true);
+      continue;
+    }
+
+    attributes.set(
+      attribute.slice(0, equals).toLowerCase(),
+      attribute.slice(equals + 1),
+    );
+  }
+
+  return {
+    name: pair.slice(0, separator).trim(),
+    value: pair.slice(separator + 1).trim(),
+    attributes,
+    raw,
+  };
+}
+
+/** Parse every `Set-Cookie` header on a response. */
+export function parseSetCookies(response: Response): ParsedSetCookie[] {
+  return response.headers.getSetCookie().map(parseSetCookie);
+}
+
+/** The response's session cookie, or a descriptive error when absent. */
+export function sessionCookie(response: Response): ParsedSetCookie {
+  const cookie = parseSetCookies(response).find((candidate) =>
+    candidate.name.includes('session_token'),
+  );
+  if (cookie === undefined) {
+    throw new Error('response did not set a session cookie');
+  }
+  return cookie;
+}
+
+/**
+ * Extract the raw session token from a signed session cookie.
+ *
+ * Better Auth signs cookies as `<token>.<signature>` and percent-encodes the
+ * result, so the raw token is the prefix before the final dot.
+ */
+export function sessionTokenFromCookie(response: Response): string {
+  const cookie = sessionCookie(response);
+  let decoded: string;
+  try {
+    decoded = decodeURIComponent(cookie.value);
+  } catch {
+    throw new Error(`session cookie value is not percent-encoded: ${cookie.value}`);
+  }
+
+  const signatureStart = decoded.lastIndexOf('.');
+  const token = signatureStart < 1 ? decoded : decoded.slice(0, signatureStart);
+  if (token === '') {
+    throw new Error('session cookie did not contain a token');
+  }
+  return token;
+}
+
+/** Request credentials and cookies captured from a successful sign-in. */
+export interface SessionCredentials {
+  readonly response: Response;
+  /** Joinable `Cookie` request header for this session. */
+  readonly cookie: string;
+  /** Raw session token, with the cookie signature removed. */
+  readonly token: string;
+  /** Every cookie the response set. */
+  readonly cookies: readonly ParsedSetCookie[];
+}
+
+/** Read the session credentials from a successful sign-in response. */
+export function sessionCredentials(response: Response): SessionCredentials {
+  return {
+    response,
+    cookie: sessionCookieHeader(response),
+    token: sessionTokenFromCookie(response),
+    cookies: parseSetCookies(response),
+  };
+}
+
 /** A row from the Better Auth `verifications` table. */
 export interface VerificationRow {
   id: string;
@@ -204,4 +334,146 @@ export async function expireLatestVerification(sql: postgres.Sql): Promise<void>
       select id from verifications order by created_at desc, id desc limit 1
     )
   `;
+}
+
+/** A row from the Better Auth `sessions` table. */
+export interface SessionRow {
+  id: string;
+  household_id: string;
+  user_id: string;
+  token_hash: string;
+  kind: string;
+  expires_at: Date;
+  created_at: Date;
+  revoked_at: Date | null;
+}
+
+/** The newest session row in the current scope. */
+export async function latestSession(sql: postgres.Sql): Promise<SessionRow> {
+  const rows = await sql<SessionRow[]>`
+    select
+      id,
+      household_id,
+      user_id,
+      token_hash,
+      kind,
+      expires_at,
+      created_at,
+      revoked_at
+    from sessions
+    order by created_at desc, id desc
+    limit 1
+  `;
+
+  const row = rows[0];
+  if (row === undefined) {
+    throw new Error('no session row was found');
+  }
+  return row;
+}
+
+/**
+ * Hash `pin` and store it on the single household.
+ *
+ * Returns the stored hash so a caller can assert the raw PIN was never kept.
+ */
+export async function setHouseholdPin(sql: postgres.Sql, pin: string): Promise<string> {
+  const hash = await hashPin(pin);
+  const rows = await sql<{ id: string }[]>`
+    update households set pin_hash = ${hash} returning id
+  `;
+  if (rows[0] === undefined) {
+    throw new Error('no household exists to receive a PIN');
+  }
+  return hash;
+}
+
+/** Input accepted by {@link inviteAndSignIn}. */
+export interface InviteAndSignInOptions {
+  email: string;
+  role: Role;
+}
+
+/** A completed OTP sign-in plus the invite that authorized it. */
+export interface SignedInSession extends SessionCredentials {
+  readonly email: string;
+  readonly invite: Invite;
+}
+
+/**
+ * Invite `email` with `role`, deliver a sign-in code, and complete sign-in.
+ *
+ * This mirrors the browser-facing email OTP flow rather than using a
+ * server-only shortcut, so cookie and session behavior are exercised exactly
+ * as a real sign-in would exercise them.
+ */
+export async function inviteAndSignIn(
+  scope: AuthScope,
+  options: InviteAndSignInOptions,
+): Promise<SignedInSession> {
+  const invite = await createInvite(scope.sql, {
+    email: options.email,
+    role: options.role,
+  });
+  const email = invite.email;
+
+  scope.mailer.reset();
+  const sent = await scope.request(SEND_CODE_PATH, {
+    method: 'POST',
+    body: JSON.stringify({ email, type: 'sign-in' }),
+  });
+  if (sent.status !== 200) {
+    throw new Error(`could not request a sign-in code (status ${sent.status})`);
+  }
+
+  const code = scope.mailer.lastCode(email);
+  if (code === undefined) {
+    throw new Error(`no sign-in code was sent to ${email}`);
+  }
+
+  const response = await scope.request(SIGN_IN_PATH, {
+    method: 'POST',
+    body: JSON.stringify({ email, otp: code }),
+  });
+  if (response.status !== 200) {
+    throw new Error(`OTP sign-in failed (status ${response.status})`);
+  }
+
+  return { email, invite, ...sessionCredentials(response) };
+}
+
+interface ServerOnlyAuthApi {
+  createVerificationOTP(input: {
+    body: { email: string; type: 'sign-in' };
+  }): Promise<string>;
+}
+
+/**
+ * Mint a sign-in code through Better Auth's server API.
+ *
+ * Useful when a test needs a second session for an existing user: the email
+ * OTP sender deliberately stops mailing codes once the invite is consumed.
+ */
+export async function createServerSignInCode(
+  scope: AuthScope,
+  email: string,
+): Promise<string> {
+  const api = scope.auth.api as unknown as ServerOnlyAuthApi;
+  const code = await api.createVerificationOTP({ body: { email, type: 'sign-in' } });
+  if (!/^\d{6}$/.test(code)) {
+    throw new Error('server did not create a six-digit sign-in code');
+  }
+  return code;
+}
+
+/** Sign an existing user in with a server-minted OTP. */
+export async function signInWithServerCode(
+  scope: AuthScope,
+  email: string,
+): Promise<Response> {
+  const otp = await createServerSignInCode(scope, email);
+  return scope.request(SIGN_IN_PATH, {
+    method: 'POST',
+    body: JSON.stringify({ email, otp }),
+  });
 }

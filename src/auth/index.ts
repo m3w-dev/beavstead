@@ -11,6 +11,7 @@ import { readAuthConfig } from './config';
 import { findPendingInviteByEmail, markInviteAccepted } from './invites';
 import { createMailer } from './mailer';
 import type { Mailer } from './mailer';
+import { pinPlugin } from './pin-plugin';
 
 /** Rate-limit overrides accepted by {@link createAuth}. */
 export type AuthRateLimitOptions = Pick<
@@ -213,6 +214,7 @@ export async function createAuth(options: CreateAuthOptions) {
             });
           },
         }),
+        pinPlugin({ sql }),
       ],
       databaseHooks: {
         user: {
@@ -286,7 +288,12 @@ export async function createAuth(options: CreateAuthOptions) {
         enabled: options.rateLimit?.enabled ?? true,
         window: options.rateLimit?.window ?? 60,
         max: options.rateLimit?.max ?? 100,
-        customRules: options.rateLimit?.customRules,
+        customRules: {
+          // Default: at most five PIN attempts per minute. Caller-supplied
+          // rules win so tests and deployments can override this default.
+          '/pin/sign-in': { window: 60, max: 5 },
+          ...(options.rateLimit?.customRules ?? {}),
+        },
       },
       advanced: {
         useSecureCookies: secureCookies,
