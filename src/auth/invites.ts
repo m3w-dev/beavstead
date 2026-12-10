@@ -11,6 +11,9 @@ export const INVITE_ROLES: readonly Role[] = ['admin', 'member', 'limited'];
 const DEFAULT_EXPIRY_DAYS = 7;
 const MILLISECONDS_PER_DAY = 24 * 60 * 60 * 1000;
 
+/** A deliberately small email shape check: local@domain.tld. */
+const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
 /** Thrown when an invite cannot be created or is malformed. */
 export class InviteError extends Error {
   constructor(message: string) {
@@ -95,6 +98,10 @@ export async function createInvite(
   input: CreateInviteInput,
 ): Promise<Invite> {
   const email = normalizeEmail(input.email);
+
+  if (!EMAIL_PATTERN.test(email)) {
+    throw new InviteError(`invalid invite email ${JSON.stringify(input.email)}`);
+  }
 
   if (!isRole(input.role)) {
     throw new InviteError(`invalid invite role ${JSON.stringify(input.role)}`);

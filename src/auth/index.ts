@@ -1,6 +1,8 @@
+import { createHmac } from 'node:crypto';
 import { kyselyAdapter } from '@better-auth/kysely-adapter';
 import { APIError, betterAuth } from 'better-auth';
 import type { BetterAuthOptions, BetterAuthRateLimitOptions } from 'better-auth';
+import { createAuthMiddleware } from 'better-auth/api';
 import { emailOTP } from 'better-auth/plugins/email-otp';
 import { Kysely } from 'kysely';
 import { PostgresJSDialect } from 'kysely-postgres-js';
@@ -8,10 +10,11 @@ import postgres from 'postgres';
 import { resolveDatabaseUrl } from '../db/connection';
 import { wrapSessionTokenAdapter } from './adapter';
 import { readAuthConfig } from './config';
+import { DEVICE_EMAIL } from './device';
 import { findPendingInviteByEmail, markInviteAccepted } from './invites';
 import { createMailer } from './mailer';
 import type { Mailer } from './mailer';
-import { pinPlugin } from './pin-plugin';
+import { PIN_SESSION_TTL_SECONDS, pinPlugin } from './pin-plugin';
 
 /** Rate-limit overrides accepted by {@link createAuth}. */
 export type AuthRateLimitOptions = Pick<
@@ -55,6 +58,9 @@ const DISABLED_PATHS: readonly string[] = [
   '/email-otp/verify-email',
   '/email-otp/change-email',
   '/email-otp/request-email-change',
+  '/email-otp/check-verification-otp',
+  '/list-sessions',
+  '/revoke-other-sessions',
 ];
 
 /**
@@ -102,6 +108,35 @@ export async function createAuth(options: CreateAuthOptions) {
       appName: 'Beavstead',
       secret: options.secret,
       ...(options.baseURL === undefined ? {} : { baseURL: options.baseURL }),
+      // Trust the request's own origin when no configured base URL exists, so
+      // requests are not rejected with INVALID_ORIGIN. The origin is derived
+      // from the request URL, never from a caller-supplied Origin header.
+      trustedOrigins: (request?: Request) => {
+        const origins = new Set<string>();
+        if (options.baseURL !== undefined) {
+          try {
+            origins.add(new URL(options.baseURL).origin);
+          } catch {
+            // An unparseable configured base URL contributes no origin.
+          }
+        }
+        if (request !== undefined) {
+          try {
+            const requestUrl = new URL(request.url);
+            origins.add(requestUrl.origin);
+
+            // Same-origin trust: derive the host from the request itself, never
+            // from a caller-supplied Origin header.
+            const host = request.headers.get('host');
+            if (host !== null && host !== '') {
+              origins.add(`${requestUrl.protocol}//${host}`);
+            }
+          } catch {
+            // An unparseable request URL contributes no origin.
+          }
+        }
+        return [...origins];
+      },
       database,
       user: {
         modelName: 'users',
@@ -161,6 +196,9 @@ export async function createAuth(options: CreateAuthOptions) {
         cookieCache: {
           enabled: false,
         },
+        // PIN sessions carry a 15-minute lifetime; letting get-session apply
+        // the global refresh would extend them to the personal 7-day expiry.
+        disableSessionRefresh: true,
       },
       account: {
         modelName: 'accounts',
@@ -196,19 +234,37 @@ export async function createAuth(options: CreateAuthOptions) {
           allowedAttempts: 5,
           resendStrategy: 'rotate',
           disableSignUp: false,
-          storeOTP: 'hashed',
+          // A keyed HMAC keeps the stored OTP useless to a database-only reader
+          // who could otherwise brute-force a six-digit code offline.
+          storeOTP: {
+            hash: async (otp) =>
+              createHmac('sha256', options.secret).update(otp).digest('hex'),
+          },
           async sendVerificationOTP({ email, otp, type }) {
             if (type !== 'sign-in') {
               return;
             }
 
-            const invite = await findPendingInviteByEmail(sql, email);
-            if (invite === null) {
+            const normalized = email.trim().toLowerCase();
+            if (normalized === '' || normalized === DEVICE_EMAIL) {
               return;
             }
 
+            const invite = await findPendingInviteByEmail(sql, normalized);
+            if (invite === null) {
+              // Returning members have no pending invite but must still be able
+              // to sign in; the user.create.before hook enforces invites for
+              // genuinely new users.
+              const existing = await sql<{ id: string }[]>`
+                select id from users where lower(email) = lower(${normalized}) limit 1
+              `;
+              if (existing[0] === undefined) {
+                return;
+              }
+            }
+
             await options.mailer.sendSignInCode({
-              to: email,
+              to: normalized,
               code: otp,
               expiresInMinutes: 10,
             });
@@ -216,6 +272,30 @@ export async function createAuth(options: CreateAuthOptions) {
         }),
         pinPlugin({ sql }),
       ],
+      hooks: {
+        after: createAuthMiddleware(async (ctx) => {
+          // Session refresh is disabled so the PIN device session keeps its
+          // 15-minute database expiry. Re-issue only that session's browser
+          // cookie at the same lifetime so its Max-Age does not silently
+          // become the personal 7-day default.
+          if (ctx.path !== '/get-session') {
+            return;
+          }
+
+          const current = ctx.context.session;
+          if (current === null || current.session.kind !== 'device') {
+            return;
+          }
+
+          const sessionToken = ctx.context.authCookies.sessionToken;
+          await ctx.setSignedCookie(
+            sessionToken.name,
+            current.session.token,
+            ctx.context.secret,
+            { ...sessionToken.attributes, maxAge: PIN_SESSION_TTL_SECONDS },
+          );
+        }),
+      },
       databaseHooks: {
         user: {
           create: {
@@ -330,6 +410,12 @@ let authPromise: Promise<AuthBundle> | undefined;
 
 async function createAuthFromEnvironment(): Promise<AuthBundle> {
   const config = readAuthConfig(process.env);
+
+  if (config.mail.transport === 'console') {
+    console.warn(
+      '[beavstead] EMAIL_TRANSPORT=console: sign-in codes are written to the server log. Configure RESEND_API_KEY and EMAIL_FROM for real email delivery.',
+    );
+  }
 
   return createAuth({
     databaseUrl: resolveDatabaseUrl(process.env),

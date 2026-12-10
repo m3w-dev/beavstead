@@ -130,6 +130,9 @@ async function runSetPin(sql: postgres.Sql, pin: string): Promise<void> {
     update households set pin_hash = ${pinHash} where id = ${device.householdId}
   `;
 
+  // A changed PIN must invalidate any previously issued device sessions.
+  await sql`delete from sessions where user_id = ${device.id}`;
+
   console.log(`[beavstead] household PIN updated for device user ${device.id}`);
 }
 

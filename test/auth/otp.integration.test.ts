@@ -4,6 +4,7 @@ import { hashToken } from '../../src/auth/tokens';
 import {
   AUTH_BASE_PATH,
   expireLatestVerification,
+  inviteAndSignIn,
   latestVerification,
   readJson,
   sessionCookieHeader,
@@ -225,6 +226,36 @@ describe.skipIf(!enabled)('email OTP and session flow (integration)', () => {
           select accepted_at from invites where id = ${invite.id}
         `;
         expect(invites[0]?.accepted_at).not.toBeNull();
+      } finally {
+        await scope.close();
+      }
+    },
+    30_000,
+  );
+
+  it(
+    'T-B3-06c sends a fresh code to a returning member and signs them in again',
+    async () => {
+      const scope = await getHarness().createScope();
+      try {
+        const first = await inviteAndSignIn(scope, {
+          email: 'returning@example.com',
+          role: 'member',
+        });
+        expect(first.response.status).toBe(200);
+
+        const before = scope.mailer.messages.length;
+
+        const requested = await sendCode(scope, first.email);
+        expect(requested.status).toBe(200);
+        expect(scope.mailer.messages.length).toBe(before + 1);
+
+        const code = codeFor(scope.mailer, first.email);
+        expect(code).toMatch(/^\d{6}$/);
+
+        const second = await postSignIn(scope, first.email, code);
+        expect(second.status).toBe(200);
+        await expect(sessionCount(scope.sql)).resolves.toBe(2);
       } finally {
         await scope.close();
       }

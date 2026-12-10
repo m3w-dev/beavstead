@@ -1,5 +1,6 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { DEVICE_EMAIL } from '../../src/auth/device';
+import { createInvite } from '../../src/auth/invites';
 import { hashToken } from '../../src/auth/tokens';
 import {
   AUTH_BASE_PATH,
@@ -7,6 +8,7 @@ import {
   inviteAndSignIn,
   latestSession,
   readJson,
+  SEND_CODE_PATH,
   sessionCookie,
   sessionCredentials,
   sessionTokenFromCookie,
@@ -48,6 +50,32 @@ describe.skipIf(!enabled)('auth HTTP surface (integration)', () => {
   afterAll(async () => {
     await harness?.stop();
   }, 30_000);
+
+  it(
+    'T-B3-06b sends an OTP when Better Auth must infer the request origin',
+    async () => {
+      const scope = await getHarness().createScope({ baseURL: null });
+      try {
+        const email = 'inferred-origin@example.com';
+        await createInvite(scope.sql, { email, role: 'member' });
+        scope.mailer.reset();
+
+        const response = await scope.request(SEND_CODE_PATH, {
+          method: 'POST',
+          body: JSON.stringify({ email, type: 'sign-in' }),
+        });
+        expect(response.status).toBe(200);
+
+        const body = await readJson<{ success?: boolean }>(response);
+        expect(body.success).toBe(true);
+        expect(scope.mailer.messages).toHaveLength(1);
+        expect(scope.mailer.messages[0]?.to).toBe(email);
+      } finally {
+        await scope.close();
+      }
+    },
+    30_000,
+  );
 
   it(
     'T-B3-12 sets a host-scoped, HTTP-only 7-day personal session cookie',
@@ -120,6 +148,56 @@ describe.skipIf(!enabled)('auth HTTP surface (integration)', () => {
         const rawToken = sessionTokenFromCookie(response);
         expect(session.token_hash).not.toBe(rawToken);
         expect(session.token_hash).toBe(hashToken(rawToken));
+      } finally {
+        await scope.close();
+      }
+    },
+    30_000,
+  );
+
+  it(
+    'T-B3-14b keeps the PIN session TTL through get-session',
+    async () => {
+      const scope = await getHarness().createScope();
+      try {
+        const pin = '246810';
+        await setHouseholdPin(scope.sql, pin);
+
+        const requestedAt = Date.now();
+        const signIn = await scope.request(PIN_SIGN_IN_PATH, {
+          method: 'POST',
+          body: JSON.stringify({ pin }),
+        });
+        expect(signIn.status).toBe(200);
+        const credentials = sessionCredentials(signIn);
+
+        const stored = await latestSession(scope.sql);
+        const storedTtl = stored.expires_at.getTime() - requestedAt;
+        expect(storedTtl).toBeGreaterThanOrEqual(14 * 60 * 1000);
+        expect(storedTtl).toBeLessThanOrEqual(16 * 60 * 1000);
+
+        const sessionResponse = await scope.request(GET_SESSION_PATH, {
+          headers: { cookie: credentials.cookie },
+        });
+        expect(sessionResponse.status).toBe(200);
+
+        const body = await readJson<{
+          session?: { expiresAt?: unknown };
+        } | null>(sessionResponse);
+        expect(body).not.toBeNull();
+
+        const expiresAt = body?.session?.expiresAt;
+        if (typeof expiresAt !== 'string') {
+          throw new Error(
+            `get-session did not return a string expiresAt: ${String(expiresAt)}`,
+          );
+        }
+        const returnedTtl = new Date(expiresAt).getTime() - requestedAt;
+        expect(returnedTtl).toBeGreaterThanOrEqual(14 * 60 * 1000);
+        expect(returnedTtl).toBeLessThanOrEqual(16 * 60 * 1000);
+
+        const refreshed = sessionCookie(sessionResponse);
+        expect(refreshed.attributes.get('max-age')).toBe('900');
       } finally {
         await scope.close();
       }
@@ -265,6 +343,46 @@ describe.skipIf(!enabled)('auth HTTP surface (integration)', () => {
           });
           expect([404, 405]).toContain(response.status);
         }
+      } finally {
+        await scope.close();
+      }
+    },
+    30_000,
+  );
+
+  it(
+    'T-B3-22b rejects list-sessions, revoke-other-sessions, and OTP checks',
+    async () => {
+      const scope = await getHarness().createScope();
+      try {
+        const session = await inviteAndSignIn(scope, {
+          email: 'disabled-session-endpoints@example.com',
+          role: 'member',
+        });
+
+        const list = await scope.request(`${AUTH_BASE_PATH}/list-sessions`, {
+          headers: { cookie: session.cookie },
+        });
+        expect.soft(list.status, 'list-sessions').toBe(404);
+
+        const revokeOthers = await scope.request(
+          `${AUTH_BASE_PATH}/revoke-other-sessions`,
+          {
+            method: 'POST',
+            headers: { cookie: session.cookie },
+            body: JSON.stringify({}),
+          },
+        );
+        expect.soft(revokeOthers.status, 'revoke-other-sessions').toBe(404);
+
+        const check = await scope.request(
+          `${AUTH_BASE_PATH}/email-otp/check-verification-otp`,
+          {
+            method: 'POST',
+            body: JSON.stringify({ email: session.email, otp: '000000' }),
+          },
+        );
+        expect.soft(check.status, 'check-verification-otp').toBe(404);
       } finally {
         await scope.close();
       }

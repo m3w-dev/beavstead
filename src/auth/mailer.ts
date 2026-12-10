@@ -89,6 +89,7 @@ export function createMailer(
             'content-type': 'application/json',
           },
           body: resendBody(config.from, message),
+          signal: AbortSignal.timeout(10_000),
         });
       } catch (error) {
         throw new MailerError('Failed to reach the Resend API', { cause: error });

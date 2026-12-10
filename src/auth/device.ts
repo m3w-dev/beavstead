@@ -76,11 +76,24 @@ export async function ensureDeviceUser(
   const rows = await sql<DeviceUserRow[]>`
     select id, email, display_name, role, kind, household_id
     from users
-    where lower(email) = lower(${DEVICE_EMAIL})
+    where household_id = ${targetHousehold}
+      and lower(email) = lower(${DEVICE_EMAIL})
+      and kind = 'device'
     limit 1
   `;
   const row = rows[0];
   if (row === undefined) {
+    const occupant = await sql<{ kind: string }[]>`
+      select kind from users
+      where household_id = ${targetHousehold}
+        and lower(email) = lower(${DEVICE_EMAIL})
+      limit 1
+    `;
+    if (occupant[0] !== undefined) {
+      throw new Error(
+        `the reserved device email ${DEVICE_EMAIL} is occupied by a ${occupant[0].kind} user`,
+      );
+    }
     throw new Error('the device user could not be created or found');
   }
 

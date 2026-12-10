@@ -79,6 +79,11 @@ export class CapturingMailer implements Mailer {
 
 /** Options accepted by {@link AuthHarness.createScope}. */
 export interface CreateScopeOptions {
+  /**
+   * Base URL configured on the auth instance. Defaults to {@link BASE_URL};
+   * `null` omits it so Better Auth must infer the origin from each request.
+   */
+  baseURL?: string | null;
   /** Overrides for the auth instance's rate limiter. Defaults to disabled. */
   rateLimit?: CreateAuthOptions['rateLimit'];
 }
@@ -128,11 +133,12 @@ export async function startAuthHarness(): Promise<AuthHarness> {
         );
       }
 
+      const baseURL = options.baseURL === undefined ? BASE_URL : options.baseURL;
       const mailer = new CapturingMailer();
       const bundle = await createAuth({
         databaseUrl,
         secret: TEST_SECRET,
-        baseURL: BASE_URL,
+        ...(baseURL === null ? {} : { baseURL }),
         mailer,
         cookieSecure: false,
         rateLimit: options.rateLimit ?? { enabled: false },
@@ -451,8 +457,8 @@ interface ServerOnlyAuthApi {
 /**
  * Mint a sign-in code through Better Auth's server API.
  *
- * Useful when a test needs a second session for an existing user: the email
- * OTP sender deliberately stops mailing codes once the invite is consumed.
+ * Useful when a test needs a session for an existing user without going
+ * through the email delivery flow.
  */
 export async function createServerSignInCode(
   scope: AuthScope,
