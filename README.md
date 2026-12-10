@@ -25,7 +25,7 @@ pnpm db:migrate           # run once the stack is healthy; the app does not migr
 
 `BETTER_AUTH_URL` is optional but strongly recommended: set it to the exact URL used to reach the app (for example `http://localhost:8347` or `https://beavstead.example.com`). It is used for origin checks and links, and its scheme decides whether auth cookies are marked `Secure` (see [Authentication](#authentication)).
 
-`pnpm db:migrate` applies the schema, including the auth tables, and must run after Postgres is healthy. Against the Compose stack from the host, `.env.example` already sets `POSTGRES_HOST=127.0.0.1` and `POSTGRES_PORT=5432`; adjust `POSTGRES_PORT` if you changed the published port, or set `DATABASE_URL` instead.
+`pnpm db:migrate` applies the schema, including the auth tables, and must run after Postgres is healthy. Against the Compose stack from the host, `.env.example` already sets `POSTGRES_HOST=127.0.0.1` and `POSTGRES_PORT=5432`; adjust `POSTGRES_PORT` if you changed the published port, or set `DATABASE_URL` instead. A `DATABASE_URL` in `.env` is also injected into the app container, where a `127.0.0.1` address means the container itself; see [Migrations](#migrations) before pointing it at the host loopback.
 
 ```sh
 curl http://localhost:8347/healthz
@@ -144,6 +144,10 @@ curl -i -b cookies.txt \
 
 Auth cookies are host-only (no `Domain` attribute), `HttpOnly`, `SameSite=Lax`, and `Path=/`. `Secure` is derived from `BETTER_AUTH_URL`: an `https://` base URL sets it, anything else leaves it off, and `AUTH_COOKIE_SECURE=true|false` overrides that derivation. Behind a tunnel or reverse proxy, set `BETTER_AUTH_URL` to the exact public URL so origin checks and cookie scope match what the browser sees. An `https://` base URL means an `http://` LAN wall display will not retain the `Secure` cookie; serve that display over HTTPS or keep the base URL on `http://`.
 
+With `BETTER_AUTH_URL` set, every client must use that exact origin. A LAN wall display that reaches the app at another origin — for example `http://192.168.x.x:8347` while the base URL is `https://beavstead.example.com` — is rejected with `403 INVALID_ORIGIN`, because the request origin must match the configured base URL. Use split-horizon DNS so the display resolves the public name over the LAN, or make the display's origin the base URL.
+
+Leaving `BETTER_AUTH_URL` unset is a development posture, not a deployment one. Without it, Better Auth trusts the request `Host` header for origin checks and links, so any name that resolves to this host is accepted; that suits a LAN or local setup. For anything internet-facing, set `BETTER_AUTH_URL`: otherwise DNS rebinding can defeat the origin check, and with no `https://` base to derive from, cookies are not marked `Secure`. The same posture includes `EMAIL_TRANSPORT=console`, which writes sign-in codes to the log and is development-only (see [Email transport](#email-transport)).
+
 ## What runs
 
 | Service | What it is |
@@ -214,7 +218,7 @@ Exactly one household is seeded, enforced by a unique index on a constant expres
 
 `pnpm db:migrate` uses `DATABASE_URL` when set. Otherwise it builds a URL from `POSTGRES_USER`, `POSTGRES_PASSWORD`, and `POSTGRES_DB`, with `POSTGRES_HOST` (default `127.0.0.1`) and `POSTGRES_PORT` (default `5432`). From the host against the Compose stack, set `POSTGRES_HOST=127.0.0.1` and the host `POSTGRES_PORT`. Inside the Compose network, set an explicit `DATABASE_URL=postgres://<user>:<password>@postgres:5432/<db>`, because `POSTGRES_PORT` is the host publish port, not the container port.
 
-Compose passes `DATABASE_URL` through to the app when it is set; an empty value falls back to the `POSTGRES_*` values, which Compose points at `postgres:5432`. The container does not run migrations on boot; the operator runs `pnpm db:migrate`. Wiring migration into container startup belongs to later deployment work.
+Compose passes `DATABASE_URL` through to the app when it is set; an empty value falls back to the `POSTGRES_*` values, which Compose points at `postgres:5432`. That pass-through cuts both ways: a `DATABASE_URL` written for the host-side CLIs with a loopback publish (`127.0.0.1:5432`) also reaches the app container, where loopback is the container itself, so auth database calls fail. Use `@postgres:5432` for the bundled database, or leave `DATABASE_URL` unset and let `POSTGRES_*` supply the container address; an external database needs an address reachable from inside the container. The container does not run migrations on boot; the operator runs `pnpm db:migrate`. Wiring migration into container startup belongs to later deployment work.
 
 ## License
 
