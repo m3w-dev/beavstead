@@ -116,6 +116,18 @@ describe.skipIf(!enabled)('migration runner (integration)', () => {
       const first = runMigrateCli(databaseUrl);
       expect(first.status, first.stderr).toBe(0);
 
+      // Positive assertion: the first run must actually apply the migrations, so a
+      // no-op runner cannot pass the second-run check by doing nothing twice.
+      const appliedMatch = first.stdout.match(/\b(\d+) applied\b/);
+      expect(appliedMatch, `first run stdout: ${first.stdout}`).not.toBeNull();
+      expect(Number(appliedMatch?.[1])).toBeGreaterThan(0);
+
+      // Ledger size tracks the .sql files on disk, keeping this robust to additive
+      // migrations instead of hardcoding the current migration count.
+      const files = migrationFiles();
+      expect(await coreMigrationRows(databaseUrl)).toHaveLength(files.length);
+      expect(await relationExists(databaseUrl, 'households')).toBe(true);
+
       const tablesBefore = await publicTableNames(databaseUrl);
       const ledgerBefore = await coreMigrationRows(databaseUrl);
 
