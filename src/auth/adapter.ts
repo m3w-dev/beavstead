@@ -176,6 +176,11 @@ function wrapTransactionAdapter(
       return unhashRow(row, field, knownRaw);
     },
 
+    // Only tokens seen in this call's `where` clause are known to this wrapper,
+    // so `unhashRow` can translate those stored hashes back to raw tokens. A
+    // `findMany` selecting by user (such as list-sessions) therefore returns
+    // stored hashes; `/list-sessions` stays disabled until BEAV-13 provides
+    // id-based revocation.
     findMany: async <T>(
       input: Parameters<DBTransactionAdapter['findMany']>[0],
     ): Promise<T[]> => {

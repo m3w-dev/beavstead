@@ -263,6 +263,24 @@ describe.skipIf(!enabled)('auth CLI (integration)', () => {
         email_verified: true,
       });
       const firstUserId = users[0]?.id;
+      if (firstUserId === undefined) {
+        throw new Error('the device user id was not created');
+      }
+
+      const syntheticToken = 'synthetic-device-session';
+      await withSql(databaseUrl, async (sql) => {
+        await sql`
+          insert into sessions (household_id, user_id, token_hash, kind, expires_at)
+          select
+            household_id,
+            id,
+            ${hashToken(syntheticToken)},
+            'device',
+            now() + interval '15 minutes'
+          from users
+          where id = ${firstUserId}
+        `;
+      });
 
       expect(await textColumnsEqualTo(databaseUrl, VALID_PIN)).toEqual([]);
 
@@ -272,6 +290,13 @@ describe.skipIf(!enabled)('auth CLI (integration)', () => {
       const usersAfter = await deviceUsers(databaseUrl);
       expect(usersAfter).toHaveLength(1);
       expect(usersAfter[0]?.id).toBe(firstUserId);
+
+      const syntheticSessions = await withSql(databaseUrl, async (sql) => {
+        return sql<{ id: string }[]>`
+          select id from sessions where token_hash = ${hashToken(syntheticToken)}
+        `;
+      });
+      expect(syntheticSessions).toHaveLength(0);
     },
     30_000,
   );

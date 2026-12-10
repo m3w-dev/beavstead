@@ -14,6 +14,7 @@ import { DEVICE_EMAIL } from './device';
 import { findPendingInviteByEmail, markInviteAccepted } from './invites';
 import { createMailer } from './mailer';
 import type { Mailer } from './mailer';
+import { buildTrustedOrigins } from './origins';
 import { PIN_SESSION_TTL_SECONDS, pinPlugin } from './pin-plugin';
 
 /** Rate-limit overrides accepted by {@link createAuth}. */
@@ -108,35 +109,11 @@ export async function createAuth(options: CreateAuthOptions) {
       appName: 'Beavstead',
       secret: options.secret,
       ...(options.baseURL === undefined ? {} : { baseURL: options.baseURL }),
-      // Trust the request's own origin when no configured base URL exists, so
-      // requests are not rejected with INVALID_ORIGIN. The origin is derived
-      // from the request URL, never from a caller-supplied Origin header.
-      trustedOrigins: (request?: Request) => {
-        const origins = new Set<string>();
-        if (options.baseURL !== undefined) {
-          try {
-            origins.add(new URL(options.baseURL).origin);
-          } catch {
-            // An unparseable configured base URL contributes no origin.
-          }
-        }
-        if (request !== undefined) {
-          try {
-            const requestUrl = new URL(request.url);
-            origins.add(requestUrl.origin);
-
-            // Same-origin trust: derive the host from the request itself, never
-            // from a caller-supplied Origin header.
-            const host = request.headers.get('host');
-            if (host !== null && host !== '') {
-              origins.add(`${requestUrl.protocol}//${host}`);
-            }
-          } catch {
-            // An unparseable request URL contributes no origin.
-          }
-        }
-        return [...origins];
-      },
+      // A configured base URL is the allowlist: no request-derived origin is
+      // added. Only when it is absent do the request URL and Host origins apply
+      // (never a caller-supplied Origin header), so requests are not rejected
+      // with INVALID_ORIGIN.
+      trustedOrigins: (request?: Request) => buildTrustedOrigins(options, request),
       database,
       user: {
         modelName: 'users',
@@ -196,8 +173,10 @@ export async function createAuth(options: CreateAuthOptions) {
         cookieCache: {
           enabled: false,
         },
-        // PIN sessions carry a 15-minute lifetime; letting get-session apply
-        // the global refresh would extend them to the personal 7-day expiry.
+        // Sessions are absolute: personal sessions last seven days and PIN
+        // device sessions last fifteen minutes, with no sliding refresh. Letting
+        // get-session apply the global refresh would extend a device session to
+        // the personal expiry.
         disableSessionRefresh: true,
       },
       account: {
@@ -274,25 +253,32 @@ export async function createAuth(options: CreateAuthOptions) {
       ],
       hooks: {
         after: createAuthMiddleware(async (ctx) => {
-          // Session refresh is disabled so the PIN device session keeps its
-          // 15-minute database expiry. Re-issue only that session's browser
-          // cookie at the same lifetime so its Max-Age does not silently
-          // become the personal 7-day default.
+          // Sessions are absolute, so refresh is disabled: personal sessions
+          // last seven days and PIN device sessions last fifteen minutes.
+          // Re-issue only the device session's browser cookie at the remaining
+          // database TTL so its Max-Age never exceeds or silently outlives the
+          // stored session.
           if (ctx.path !== '/get-session') {
             return;
           }
 
           const current = ctx.context.session;
-          if (current === null || current.session.kind !== 'device') {
+          if (current?.session?.kind !== 'device') {
             return;
           }
 
+          const remainingMs = current.session.expiresAt.getTime() - Date.now();
+          if (remainingMs <= 0) {
+            return;
+          }
+
+          const maxAge = Math.min(PIN_SESSION_TTL_SECONDS, Math.ceil(remainingMs / 1000));
           const sessionToken = ctx.context.authCookies.sessionToken;
           await ctx.setSignedCookie(
             sessionToken.name,
             current.session.token,
             ctx.context.secret,
-            { ...sessionToken.attributes, maxAge: PIN_SESSION_TTL_SECONDS },
+            { ...sessionToken.attributes, maxAge },
           );
         }),
       },

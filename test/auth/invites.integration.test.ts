@@ -188,6 +188,57 @@ describe.skipIf(!enabled)('invites and device user (integration)', () => {
   );
 
   it(
+    'rejects a malformed invite email before writing a row',
+    async () => {
+      const scope = await getHarness().createScope();
+      try {
+        const before = await scope.sql<{ count: number }[]>`
+          select count(*)::int as count from invites
+        `;
+
+        await expect(
+          createInvite(scope.sql, { email: 'not-an-email', role: 'member' }),
+        ).rejects.toBeInstanceOf(InviteError);
+
+        const after = await scope.sql<{ count: number }[]>`
+          select count(*)::int as count from invites
+        `;
+        expect(after[0]?.count).toBe(before[0]?.count);
+      } finally {
+        await scope.close();
+      }
+    },
+    30_000,
+  );
+
+  it(
+    'ensureDeviceUser fails closed when the reserved email belongs to a person',
+    async () => {
+      const scope = await getHarness().createScope();
+      try {
+        const household = await householdId(scope.sql);
+        await scope.sql`
+          insert into users (household_id, email, display_name, role, kind)
+          values (
+            ${household},
+            ${DEVICE_EMAIL},
+            'Reserved impostor',
+            'member',
+            'person'
+          )
+        `;
+
+        await expect(ensureDeviceUser(scope.sql, household)).rejects.toThrow(
+          /occupied by a person/,
+        );
+      } finally {
+        await scope.close();
+      }
+    },
+    30_000,
+  );
+
+  it(
     'ensureDeviceUser creates one limited device user and is idempotent',
     async () => {
       const scope = await getHarness().createScope();

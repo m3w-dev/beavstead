@@ -1,4 +1,5 @@
 import type postgres from 'postgres';
+import { z } from 'zod';
 import { DEVICE_EMAIL } from './device.ts';
 import { generateToken, hashToken } from './tokens.ts';
 
@@ -10,9 +11,6 @@ export const INVITE_ROLES: readonly Role[] = ['admin', 'member', 'limited'];
 
 const DEFAULT_EXPIRY_DAYS = 7;
 const MILLISECONDS_PER_DAY = 24 * 60 * 60 * 1000;
-
-/** A deliberately small email shape check: local@domain.tld. */
-const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 /** Thrown when an invite cannot be created or is malformed. */
 export class InviteError extends Error {
@@ -99,7 +97,9 @@ export async function createInvite(
 ): Promise<Invite> {
   const email = normalizeEmail(input.email);
 
-  if (!EMAIL_PATTERN.test(email)) {
+  // Match Better Auth's own send-code validation so a malformed address is
+  // rejected the same way here and at the endpoint.
+  if (!z.email().safeParse(email).success) {
     throw new InviteError(`invalid invite email ${JSON.stringify(input.email)}`);
   }
 

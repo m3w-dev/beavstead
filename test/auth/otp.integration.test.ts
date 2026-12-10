@@ -1,3 +1,4 @@
+import { createHmac } from 'node:crypto';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { createInvite, markInviteAccepted } from '../../src/auth/invites';
 import { hashToken } from '../../src/auth/tokens';
@@ -10,6 +11,7 @@ import {
   sessionCookieHeader,
   signInToken,
   startAuthHarness,
+  TEST_SECRET,
 } from './test-support';
 import type { AuthHarness, AuthScope, CapturingMailer } from './test-support';
 
@@ -316,8 +318,16 @@ describe.skipIf(!enabled)('email OTP and session flow (integration)', () => {
         const code = codeFor(scope.mailer, email);
 
         const verification = await latestVerification(scope.sql);
+        const expectedHash = createHmac('sha256', TEST_SECRET).update(code).digest('hex');
+        const separator = verification.value.lastIndexOf(':');
+        const storedHash =
+          separator === -1 ? verification.value : verification.value.slice(0, separator);
+
         expect(verification.value).not.toBe(code);
         expect(verification.value).not.toMatch(/^\d{6}$/);
+        expect(storedHash).not.toBe(hashToken(code));
+        expect(storedHash).toBe(expectedHash);
+        expect(verification.value.startsWith(expectedHash)).toBe(true);
         expect(verification.identifier.toLowerCase()).not.toContain(email.toLowerCase());
       } finally {
         await scope.close();

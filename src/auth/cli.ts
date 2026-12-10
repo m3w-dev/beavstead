@@ -126,12 +126,16 @@ async function runSetPin(sql: postgres.Sql, pin: string): Promise<void> {
   const pinHash = await hashPin(pin);
   const device = await ensureDeviceUser(sql);
 
-  await sql`
-    update households set pin_hash = ${pinHash} where id = ${device.householdId}
-  `;
+  await sql.begin(async (trx) => {
+    await trx`
+      update households set pin_hash = ${pinHash} where id = ${device.householdId}
+    `;
 
-  // A changed PIN must invalidate any previously issued device sessions.
-  await sql`delete from sessions where user_id = ${device.id}`;
+    // A changed PIN must invalidate any previously issued device sessions. The
+    // update and delete commit together so a PIN change and revocation cannot
+    // be observed half-applied.
+    await trx`delete from sessions where user_id = ${device.id}`;
+  });
 
   console.log(`[beavstead] household PIN updated for device user ${device.id}`);
 }
