@@ -1,6 +1,6 @@
 import type postgres from 'postgres';
-import { DEVICE_EMAIL } from './device';
-import { generateToken, hashToken } from './tokens';
+import { DEVICE_EMAIL } from './device.ts';
+import { generateToken, hashToken } from './tokens.ts';
 
 /** Roles a household member can hold. */
 export type Role = 'admin' | 'member' | 'limited';
