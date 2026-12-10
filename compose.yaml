@@ -33,11 +33,32 @@ services:
     environment:
       PROFILE: ${PROFILE:-selfhosted}
       PORT: "8347"
+      # The app's auth layer uses the database, so it needs the same
+      # POSTGRES_* values as the postgres service. Required guards match:
+      # Compose fails loudly instead of starting the app without a database.
+      POSTGRES_USER: "${POSTGRES_USER:?set POSTGRES_USER in .env (copy .env.example)}"
+      POSTGRES_PASSWORD: "${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env (copy .env.example)}"
+      POSTGRES_DB: "${POSTGRES_DB:?set POSTGRES_DB in .env (copy .env.example)}"
+      # Container-network address and port, not the host publish port: this is
+      # how the app reaches the postgres service from inside Compose.
+      POSTGRES_HOST: postgres
+      POSTGRES_PORT: "5432"
+      # Required: better-auth cannot sign cookies without it.
+      BETTER_AUTH_SECRET: "${BETTER_AUTH_SECRET:?set BETTER_AUTH_SECRET in .env (copy .env.example)}"
+      # Optional: empty means better-auth uses the request origin.
+      BETTER_AUTH_URL: "${BETTER_AUTH_URL:-}"
+      AUTH_COOKIE_SECURE: "${AUTH_COOKIE_SECURE:-false}"
+      EMAIL_TRANSPORT: "${EMAIL_TRANSPORT:-console}"
+      # Only used when EMAIL_TRANSPORT=resend; empty otherwise.
+      RESEND_API_KEY: "${RESEND_API_KEY:-}"
+      EMAIL_FROM: "${EMAIL_FROM:-}"
     ports:
       - "${APP_PORT:-8347}:8347"
-    # Intentionally no depends_on postgres: the application holds no database
-    # client yet (BEAV-2 owns that). A health dependency on an unused database
-    # would claim a relationship the code does not have.
+    # The auth layer now reads and writes through the database, so wait for
+    # Postgres to report healthy before starting the app.
+    depends_on:
+      postgres:
+        condition: service_healthy
 
   worker:
     # Same image and tag as `app`; both declare the same build context so a
