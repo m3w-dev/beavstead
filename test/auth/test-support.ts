@@ -17,8 +17,8 @@ import { createAuth } from '../../src/auth';
 import type { CreateAuthOptions } from '../../src/auth';
 import { createInvite } from '../../src/auth/invites';
 import type { Invite, Role } from '../../src/auth/invites';
-import type { Mailer } from '../../src/auth/mailer';
 import { hashPin } from '../../src/auth/pin';
+import type { Mailer } from '../../src/platform/email';
 import { runMigrateCli, startPostgresCluster } from '../platform/db/test-support';
 
 /** Base URL the harness tells Better Auth to trust. */

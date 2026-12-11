@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
-import type { AuthMailConfig } from '../../src/auth/config';
-import { createMailer } from '../../src/auth/mailer';
+import { createMailer } from '../../../src/platform/email';
+import type { MailConfig } from '../../../src/platform/email';
 
 const TO = 'person@example.com';
 const CODE = '123456';
@@ -25,7 +25,7 @@ function jsonResponse(status: number): Response {
   });
 }
 
-async function sendWith(config: AuthMailConfig): Promise<void> {
+async function sendWith(config: MailConfig): Promise<void> {
   const mailer = createMailer(config, {
     fetch: vi.fn() as unknown as typeof fetch,
     log: () => {},

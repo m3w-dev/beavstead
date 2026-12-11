@@ -8,12 +8,12 @@ import { Kysely } from 'kysely';
 import { PostgresJSDialect } from 'kysely-postgres-js';
 import postgres from 'postgres';
 import { resolveDatabaseUrl } from '../platform/db/connection';
+import { createMailer } from '../platform/email';
+import type { Mailer } from '../platform/email';
 import { wrapSessionTokenAdapter } from './adapter';
 import { readAuthConfig } from './config';
 import { DEVICE_EMAIL } from './device';
 import { findPendingInviteByEmail, markInviteAccepted } from './invites';
-import { createMailer } from './mailer';
-import type { Mailer } from './mailer';
 import { buildTrustedOrigins } from './origins';
 import { PIN_SESSION_TTL_SECONDS, pinPlugin } from './pin-plugin';
 

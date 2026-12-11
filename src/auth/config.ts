@@ -1,16 +1,12 @@
-/** Mail delivery settings resolved from the environment. */
-export interface AuthMailConfig {
-  transport: 'console' | 'resend';
-  resendApiKey?: string;
-  from?: string;
-}
+import { readMailConfig } from '../platform/email';
+import type { MailConfig } from '../platform/email';
 
 /** Resolved authentication configuration derived from the environment. */
 export interface AuthConfig {
   secret: string;
   baseURL?: string;
   cookieSecure: boolean;
-  mail: AuthMailConfig;
+  mail: MailConfig;
 }
 
 /** Thrown when an authentication environment variable is missing or invalid. */
@@ -46,20 +42,6 @@ function readCookieSecure(env: NodeJS.ProcessEnv, baseURL: string | undefined): 
   );
 }
 
-function readTransport(env: NodeJS.ProcessEnv): 'console' | 'resend' {
-  const raw = readNonEmpty(env.EMAIL_TRANSPORT);
-  if (raw === undefined) {
-    return readNonEmpty(env.RESEND_API_KEY) === undefined ? 'console' : 'resend';
-  }
-  if (raw === 'console' || raw === 'resend') {
-    return raw;
-  }
-  throw new AuthConfigError(
-    'EMAIL_TRANSPORT',
-    `Unsupported EMAIL_TRANSPORT value ${JSON.stringify(raw)}; expected 'console' or 'resend'`,
-  );
-}
-
 function requireNonEmpty(env: NodeJS.ProcessEnv, variable: string): string {
   const value = readNonEmpty(env[variable]);
   if (value === undefined) {
@@ -71,28 +53,19 @@ function requireNonEmpty(env: NodeJS.ProcessEnv, variable: string): string {
 /**
  * Read and validate authentication configuration from an environment object.
  *
- * @throws {AuthConfigError} When a required variable is absent or a variable
- * holds an unsupported value.
+ * @throws {AuthConfigError} When a required authentication variable is absent
+ * or a variable holds an unsupported value. Mail variable failures propagate
+ * from `readMailConfig`.
  */
 export function readAuthConfig(env: NodeJS.ProcessEnv): AuthConfig {
   const secret = requireNonEmpty(env, 'BETTER_AUTH_SECRET');
   const baseURL = readNonEmpty(env.BETTER_AUTH_URL);
   const cookieSecure = readCookieSecure(env, baseURL);
-  const transport = readTransport(env);
-
-  const mail: AuthMailConfig =
-    transport === 'resend'
-      ? {
-          transport,
-          resendApiKey: requireNonEmpty(env, 'RESEND_API_KEY'),
-          from: requireNonEmpty(env, 'EMAIL_FROM'),
-        }
-      : { transport };
 
   return {
     secret,
     ...(baseURL === undefined ? {} : { baseURL }),
     cookieSecure,
-    mail,
+    mail: readMailConfig(env),
   };
 }
