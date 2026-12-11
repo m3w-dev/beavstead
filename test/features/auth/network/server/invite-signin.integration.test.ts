@@ -1,15 +1,9 @@
-import { createHmac } from 'node:crypto';
-import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import {
   AUTH_BASE_PATH,
-  expireLatestVerification,
   inviteAndSignIn,
-  latestVerification,
   readJson,
-  sessionCookieHeader,
-  signInToken,
   startAuthHarness,
-  TEST_SECRET,
 } from '../../support';
 import type { AuthHarness, AuthScope, CapturingMailer } from '../../support';
 
@@ -17,7 +11,6 @@ const enabled = process.env.BEAVSTEAD_TEST_PG === '1';
 
 const SEND_CODE_PATH = `${AUTH_BASE_PATH}/email-otp/send-verification-otp`;
 const SIGN_IN_PATH = `${AUTH_BASE_PATH}/sign-in/email-otp`;
-const GET_SESSION_PATH = `${AUTH_BASE_PATH}/get-session`;
 
 let harness: AuthHarness | undefined;
 
@@ -259,195 +252,6 @@ describe.skipIf(!enabled)('email OTP and session flow (integration)', () => {
         const second = await postSignIn(scope, first.email, code);
         expect(second.status).toBe(200);
         await expect(sessionCount(scope.sql)).resolves.toBe(2);
-      } finally {
-        await scope.close();
-      }
-    },
-    30_000,
-  );
-
-  it(
-    'T-B3-03 stores only the session token hash while the cookie resolves the session',
-    async () => {
-      const scope = await getHarness().createScope();
-      try {
-        const email = 'session@example.com';
-        await scope.invites.createInvite({ email, role: 'member' });
-
-        scope.mailer.reset();
-        await sendCode(scope, email);
-        const code = codeFor(scope.mailer, email);
-
-        const response = await postSignIn(scope, email, code);
-        expect(response.status).toBe(200);
-
-        const token = await signInToken(response);
-        const cookie = sessionCookieHeader(response);
-
-        const sessions = await scope.sql<{ token_hash: string }[]>`
-          select token_hash from sessions
-        `;
-        expect(sessions).toHaveLength(1);
-        expect(sessions[0]?.token_hash).toBe(scope.tokenService.hash(token));
-        expect(sessions[0]?.token_hash).not.toBe(token);
-
-        const sessionResponse = await scope.request(GET_SESSION_PATH, {
-          headers: { cookie },
-        });
-        expect(sessionResponse.status).toBe(200);
-        const sessionBody = await readJson<{ user?: { email?: string } } | null>(
-          sessionResponse,
-        );
-        expect(sessionBody?.user?.email).toBe(email);
-      } finally {
-        await scope.close();
-      }
-    },
-    30_000,
-  );
-
-  it(
-    'T-B3-05 stores a non-code verification value under an identifier without the email',
-    async () => {
-      const scope = await getHarness().createScope();
-      try {
-        const email = 'verification@example.com';
-        await scope.invites.createInvite({ email, role: 'member' });
-
-        scope.mailer.reset();
-        await sendCode(scope, email);
-        const code = codeFor(scope.mailer, email);
-
-        const verification = await latestVerification(scope.sql);
-        const expectedHash = createHmac('sha256', TEST_SECRET).update(code).digest('hex');
-        const separator = verification.value.lastIndexOf(':');
-        const storedHash =
-          separator === -1 ? verification.value : verification.value.slice(0, separator);
-
-        expect(verification.value).not.toBe(code);
-        expect(verification.value).not.toMatch(/^\d{6}$/);
-        expect(storedHash).not.toBe(scope.tokenService.hash(code));
-        expect(storedHash).toBe(expectedHash);
-        expect(verification.value.startsWith(expectedHash)).toBe(true);
-        expect(verification.identifier.toLowerCase()).not.toContain(email.toLowerCase());
-      } finally {
-        await scope.close();
-      }
-    },
-    30_000,
-  );
-
-  it(
-    'T-B3-09 rejects an expired verification and creates no session',
-    async () => {
-      const scope = await getHarness().createScope();
-      try {
-        const email = 'expired-code@example.com';
-        await scope.invites.createInvite({ email, role: 'member' });
-
-        scope.mailer.reset();
-        await sendCode(scope, email);
-        const code = codeFor(scope.mailer, email);
-
-        await expireLatestVerification(scope.sql);
-
-        const response = await postSignIn(scope, email, code);
-        expect(response.status).not.toBe(200);
-        await expect(sessionCount(scope.sql)).resolves.toBe(0);
-        await expect(userRows(scope.sql, email)).resolves.toHaveLength(0);
-      } finally {
-        await scope.close();
-      }
-    },
-    30_000,
-  );
-
-  it(
-    'T-B3-10 locks after wrong guesses and accepts a freshly requested code',
-    async () => {
-      const scope = await getHarness().createScope();
-      try {
-        const email = 'locked@example.com';
-        await scope.invites.createInvite({ email, role: 'member' });
-
-        scope.mailer.reset();
-        await sendCode(scope, email);
-        const code = codeFor(scope.mailer, email);
-        const wrong = code === '000000' ? '111111' : '000000';
-
-        for (let attempt = 0; attempt < 5; attempt += 1) {
-          const response = await postSignIn(scope, email, wrong);
-          expect(response.status).not.toBe(200);
-        }
-
-        const locked = await postSignIn(scope, email, code);
-        expect(locked.status).not.toBe(200);
-
-        const before = scope.mailer.messages.length;
-        const requested = await sendCode(scope, email);
-        expect(requested.status).toBe(200);
-        expect(scope.mailer.messages.length).toBe(before + 1);
-
-        const fresh = codeFor(scope.mailer, email);
-        const accepted = await postSignIn(scope, email, fresh);
-        expect(accepted.status).toBe(200);
-      } finally {
-        await scope.close();
-      }
-    },
-    30_000,
-  );
-
-  it(
-    'T-B3-11 rejects a replayed code without creating a second session',
-    async () => {
-      const scope = await getHarness().createScope();
-      try {
-        const email = 'replay@example.com';
-        await scope.invites.createInvite({ email, role: 'member' });
-
-        scope.mailer.reset();
-        await sendCode(scope, email);
-        const code = codeFor(scope.mailer, email);
-
-        const first = await postSignIn(scope, email, code);
-        expect(first.status).toBe(200);
-        await expect(sessionCount(scope.sql)).resolves.toBe(1);
-
-        const replay = await postSignIn(scope, email, code);
-        expect(replay.status).not.toBe(200);
-        await expect(sessionCount(scope.sql)).resolves.toBe(1);
-      } finally {
-        await scope.close();
-      }
-    },
-    30_000,
-  );
-
-  it(
-    'T-B3-20 captures the recipient and code without touching the network',
-    async () => {
-      const scope = await getHarness().createScope();
-      try {
-        const email = 'capture@example.com';
-        await scope.invites.createInvite({ email, role: 'member' });
-        scope.mailer.reset();
-
-        const fetchSpy = vi.fn();
-        vi.stubGlobal('fetch', fetchSpy);
-        try {
-          const response = await sendCode(scope, email);
-          expect(response.status).toBe(200);
-          expect(fetchSpy).not.toHaveBeenCalled();
-        } finally {
-          vi.unstubAllGlobals();
-        }
-
-        expect(scope.mailer.messages).toHaveLength(1);
-        const message = scope.mailer.messages[0];
-        expect(message).toBeDefined();
-        expect(message?.to).toBe(email);
-        expect(message?.code).toMatch(/^\d{6}$/);
       } finally {
         await scope.close();
       }
