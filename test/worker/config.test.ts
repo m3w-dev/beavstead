@@ -4,12 +4,12 @@ import {
   InvalidHeartbeatError,
   MAX_HEARTBEAT_MS,
   resolveHeartbeatMs,
-} from '../../src/lib/worker-config';
+} from '../../src/worker/config';
 
 /**
  * `resolveHeartbeatMs` only inspects `WORKER_HEARTBEAT_MS`; Next's ambient
  * types additionally require `NODE_ENV`, so provided environments must
- * include it. (Mirrors `config.test.ts`.)
+ * include it. (Mirrors `platform/config/profile.test.ts`.)
  */
 function processEnv(overrides: Record<string, string> = {}): NodeJS.ProcessEnv {
   return { NODE_ENV: 'test', ...overrides };

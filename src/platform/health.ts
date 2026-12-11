@@ -1,4 +1,4 @@
-import type { Profile, ProfileConfig } from './config';
+import type { Profile, ProfileConfig } from './config/profile';
 
 /** Response body served by the unauthenticated `/healthz` endpoint. */
 export interface HealthPayload {

@@ -15,7 +15,12 @@ import { fileURLToPath } from 'node:url';
 import postgres from 'postgres';
 
 /** Repository root, used as the working directory for CLI child processes. */
-export const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
+export const repoRoot = path.resolve(
+  path.dirname(fileURLToPath(import.meta.url)),
+  '..',
+  '..',
+  '..',
+);
 
 /** A throwaway Postgres cluster that lives for one test file. */
 export interface PostgresCluster {
@@ -154,12 +159,12 @@ export async function startPostgresCluster(): Promise<PostgresCluster> {
   }
 }
 
-/** Run `src/db/migrate.ts` as a child process against a database URL. */
+/** Run `src/platform/db/migrate.ts` as a child process against a database URL. */
 export function runMigrateCli(
   databaseUrl: string,
   migrationsDir?: string,
 ): MigrateCliResult {
-  const result = spawnSync(process.execPath, ['src/db/migrate.ts'], {
+  const result = spawnSync(process.execPath, ['src/platform/db/migrate.ts'], {
     cwd: repoRoot,
     env: {
       ...process.env,

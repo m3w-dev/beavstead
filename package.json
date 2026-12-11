@@ -18,7 +18,7 @@
     "test": "vitest run",
     "test:watch": "vitest",
     "test:db": "BEAVSTEAD_TEST_PG=1 vitest run",
-    "db:migrate": "node --env-file-if-exists=.env src/db/migrate.ts",
+    "db:migrate": "node --env-file-if-exists=.env src/platform/db/migrate.ts",
     "auth:invite": "node --env-file-if-exists=.env src/auth/cli.ts invite",
     "auth:set-pin": "node --env-file-if-exists=.env src/auth/cli.ts set-pin",
     "verify:profiles": "node scripts/verify-profiles.mjs"

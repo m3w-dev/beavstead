@@ -4,7 +4,7 @@ import * as os from 'node:os';
 import * as path from 'node:path';
 import postgres from 'postgres';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { MIGRATION_LOCK_KEY } from '../../src/db/migrations';
+import { MIGRATION_LOCK_KEY } from '../../../src/platform/db/migrations';
 import { repoRoot, runMigrateCli, startPostgresCluster, withSql } from './test-support';
 import type { PostgresCluster } from './test-support';
 
@@ -36,7 +36,7 @@ function db(): PostgresCluster {
 }
 
 function migrationFiles(): string[] {
-  return readdirSync(path.join(repoRoot, 'src/db/migrations'))
+  return readdirSync(path.join(repoRoot, 'src/platform/db/migrations'))
     .filter((name) => name.endsWith('.sql'))
     .sort();
 }

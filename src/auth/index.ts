@@ -7,7 +7,7 @@ import { emailOTP } from 'better-auth/plugins/email-otp';
 import { Kysely } from 'kysely';
 import { PostgresJSDialect } from 'kysely-postgres-js';
 import postgres from 'postgres';
-import { resolveDatabaseUrl } from '../db/connection';
+import { resolveDatabaseUrl } from '../platform/db/connection';
 import { wrapSessionTokenAdapter } from './adapter';
 import { readAuthConfig } from './config';
 import { DEVICE_EMAIL } from './device';

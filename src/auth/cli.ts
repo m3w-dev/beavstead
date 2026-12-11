@@ -7,10 +7,10 @@
  *   node src/auth/cli.ts set-pin <pin>
  *
  * The explicit `.ts` extensions keep this entrypoint runnable directly, the
- * same way `src/db/migrate.ts` is.
+ * same way `src/platform/db/migrate.ts` is.
  */
 import type postgres from 'postgres';
-import { createClient, resolveDatabaseUrl } from '../db/connection.ts';
+import { createClient, resolveDatabaseUrl } from '../platform/db/connection.ts';
 import { ensureDeviceUser } from './device.ts';
 import { createInvite, INVITE_ROLES } from './invites.ts';
 import type { Role } from './invites.ts';

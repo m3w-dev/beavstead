@@ -11,8 +11,13 @@ import { spawnSync } from 'node:child_process';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { DEVICE_EMAIL } from '../../src/auth/device';
 import { hashToken } from '../../src/auth/tokens';
-import { repoRoot, runMigrateCli, startPostgresCluster, withSql } from '../db/test-support';
-import type { PostgresCluster } from '../db/test-support';
+import {
+  repoRoot,
+  runMigrateCli,
+  startPostgresCluster,
+  withSql,
+} from '../platform/db/test-support';
+import type { PostgresCluster } from '../platform/db/test-support';
 
 const enabled = process.env.BEAVSTEAD_TEST_PG === '1';
 

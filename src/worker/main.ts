@@ -9,11 +9,11 @@
  *   heartbeat on `WORKER_HEARTBEAT_MS` (default 30s).
  * - SIGTERM and SIGINT stop the heartbeat and exit 0.
  */
-import { readConfig, type ProfileConfig } from '@/lib/config';
-import { exitOnConfigError } from '@/lib/fatal';
-import { hostedBootNotice } from '@/lib/health';
-import { VERSION } from '@/lib/version';
-import { InvalidHeartbeatError, resolveHeartbeatMs } from '@/lib/worker-config';
+import { readConfig, type ProfileConfig } from '@/platform/config/profile';
+import { exitOnConfigError } from '@/platform/config/fatal';
+import { hostedBootNotice } from '@/platform/health';
+import { VERSION } from '@/shared/version';
+import { InvalidHeartbeatError, resolveHeartbeatMs } from './config';
 
 let heartbeat: NodeJS.Timeout | undefined;
 

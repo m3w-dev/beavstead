@@ -19,7 +19,7 @@ import { createInvite } from '../../src/auth/invites';
 import type { Invite, Role } from '../../src/auth/invites';
 import type { Mailer } from '../../src/auth/mailer';
 import { hashPin } from '../../src/auth/pin';
-import { runMigrateCli, startPostgresCluster } from '../db/test-support';
+import { runMigrateCli, startPostgresCluster } from '../platform/db/test-support';
 
 /** Base URL the harness tells Better Auth to trust. */
 export const BASE_URL = 'http://localhost:8347';

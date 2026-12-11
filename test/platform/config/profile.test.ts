@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { InvalidProfileError, parseProfile, readConfig } from '../../src/lib/config';
+import { InvalidProfileError, parseProfile, readConfig } from '../../../src/platform/config/profile';
 
 /**
  * `readConfig` only inspects `PROFILE`; Next's ambient types additionally

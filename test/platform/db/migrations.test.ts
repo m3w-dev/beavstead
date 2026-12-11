@@ -5,8 +5,8 @@ import {
   MigrationDriftError,
   MissingMigrationError,
   planMigrations,
-} from '../../src/db/migrations';
-import type { AppliedMigration, MigrationFile } from '../../src/db/migrations';
+} from '../../../src/platform/db/migrations';
+import type { AppliedMigration, MigrationFile } from '../../../src/platform/db/migrations';
 
 /**
  * Build a migration file. Checksums are literal so fixtures never depend on
