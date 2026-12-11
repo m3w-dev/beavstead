@@ -21,7 +21,8 @@
     "db:migrate": "node --env-file-if-exists=.env src/platform/db/migrate.ts",
     "auth:invite": "node --env-file-if-exists=.env src/features/auth/cli/main.ts invite",
     "auth:set-pin": "node --env-file-if-exists=.env src/features/auth/cli/main.ts set-pin",
-    "verify:profiles": "node scripts/verify-profiles.mjs"
+    "verify:profiles": "node scripts/verify-profiles.mjs",
+    "verify:boundaries": "node scripts/check-boundaries.mjs"
   },
   "dependencies": {
     "@better-auth/kysely-adapter": "1.7.30",
