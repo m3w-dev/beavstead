@@ -13,6 +13,9 @@ code as described at the end.
 src/
   app/              Next.js App Router (framework-mandated)
   instrumentation.ts Next.js instrumentation hook (framework-mandated)
+  components/       shared presentation code
+    ui/             truly shared presentation primitives (Button, Input, Modal)
+    layout/         shared app shell (Navbar, Sidebar)
   features/<name>/  one business capability, layered internally
   platform/         cross-cutting server infrastructure
   shared/           runtime-neutral pure code
@@ -23,6 +26,10 @@ src/
   to the structure below. Route handlers and pages stay thin (see section 4).
 - `src/features/<feature>` owns one capability end to end. A feature exposes a
   public API through `index.ts`; nothing outside the feature reaches past it.
+- `src/components` is presentation code, not runtime-neutral `shared`. It may import
+  `shared` and other `src/components`; it must not import features, platform,
+  application, or data. Features' `presentation` may import `src/components`; other
+  layers must not.
 - `src/platform` holds cross-cutting server infrastructure such as `db`, `email`, and
   other shared adapters. It knows nothing about features or the app.
 - `src/shared` holds pure, runtime-neutral code: types, guards, formatting, and
@@ -32,7 +39,10 @@ src/
 
 ## 2. Feature layers
 
-Each feature uses these directories. Create only the layers it needs.
+Each feature uses these directories. Create only the layers a feature needs: a small
+feature may be `presentation` + `network`, and `application`, `data`, or `domain` is
+added when there is a real boundary or rule to protect, not to fill a template. Empty
+layer folders are not required and should not be created speculatively.
 
 | Directory | Contains |
 | --- | --- |
@@ -102,17 +112,20 @@ Dependencies point inward and downward. A module may import only what its row al
 
 | Module | May import |
 | --- | --- |
-| `presentation` | `application`, `data` query/mutation options, `domain`, `shared` |
+| `presentation` | `application`, `data` query/mutation options, `domain`, `shared`, `src/components` |
 | `application` | `domain`, `shared`, its own ports |
 | `data` | `domain`, `application` ports/DTOs, `platform`, `shared` |
 | `network` | `application`, `domain`, `shared`, `contracts` |
-| `src/app` | feature public API (`@/features/<name>`), `platform`, `shared` |
+| `src/components` | `shared`, other `src/components` |
+| `src/app` | feature public API (`@/features/<name>`), `platform`, `shared`, `src/components` |
 | `src/worker` | feature public API, `platform`, `shared` |
 | `platform` | `shared` |
 
 Forbidden:
 
 - `platform` importing `features` or `app`.
+- `src/components` importing `features`, `platform`, `application`, or `data`, and any
+  layer other than `presentation` importing `src/components`.
 - Cross-feature deep imports. Import another feature only as `@/features/<name>`.
 - `next` or `react` in `application`, `data`, or `domain`.
 - `postgres`, `kysely`, or `better-auth` in `domain` or `application`. These
