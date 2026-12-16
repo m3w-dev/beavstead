@@ -204,11 +204,11 @@ pnpm verify:profiles  # needs pnpm build first
 
 Node 24 (`engines.node`) and pnpm 10.33.2 (pinned by `packageManager`; `corepack enable pnpm` resolves it). `pnpm verify:profiles` runs the built standalone server under `selfhosted` and `hosted` on loopback ports, asserts the `/healthz` contract for both, and checks that an unsupported profile exits non-zero. `pnpm test` runs the unit suite and skips the database suite; `pnpm test:db` runs the full suite including the Postgres integration tests and requires PostgreSQL server binaries (`initdb`, `pg_ctl`), by default under `/usr/lib/postgresql/16/bin`, overridable with `BEAVSTEAD_PG_BIN`. The integration suite therefore runs on PostgreSQL 16, while Compose ships PostgreSQL 17; the suite does not certify the Compose version.
 
-Tests live under `test/`, mirroring `src/` (`test/lib`, `test/db`, `test/worker`, `test/auth`).
+Tests live under `test/`, mirroring `src/`: `test/features/auth` for the auth feature, `test/platform` for cross-cutting infrastructure, `test/shared` for runtime-neutral code, and `test/worker` for the worker entrypoint. Module conventions — where code belongs and which imports are legal — are documented in [`AGENTS.md`](AGENTS.md).
 
 ## Migrations
 
-Migration files live in `src/db/migrations/` as numeric-prefixed `.sql` files. `pnpm db:migrate` applies outstanding files in numeric order, each in its own transaction, under a session advisory lock, so two runners cannot apply concurrently. A fresh database reaches the full schema with one run; a second run applies nothing.
+Migration files live in `src/platform/db/migrations/` as numeric-prefixed `.sql` files. `pnpm db:migrate` applies outstanding files in numeric order, each in its own transaction, under a session advisory lock, so two runners cannot apply concurrently. A fresh database reaches the full schema with one run; a second run applies nothing.
 
 The auth schema is applied by the same `pnpm db:migrate`: `0003_auth_schema.sql` adds the Better Auth tables (`accounts`, `verifications`) and the auth columns on `users`, `sessions`, and `households`; invites are created by the core schema.
 

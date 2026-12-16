@@ -209,8 +209,8 @@ TanStack Query is only for client-side server state.
 
 ## 9. Enforcement
 
-- `pnpm verify:boundaries` is planned and will check the import and runtime rules in
-  this file. Once present, run it with the normal verification set:
+- `pnpm verify:boundaries` runs `scripts/check-boundaries.mjs` and checks the import
+  and runtime rules in this file. Run it with the normal verification set:
   `pnpm lint`, `pnpm typecheck`, `pnpm test`, `pnpm verify:boundaries`.
 - The only allowed exceptions are `src/app` and `src/instrumentation.ts`. Do not add
   new exceptions without updating this file and the boundary check.
@@ -219,12 +219,17 @@ TanStack Query is only for client-side server state.
 
 ## 10. Migration note
 
-The repository is moving incrementally from the flat `src/auth`, `src/db`, and `src/lib`
-layout to this structure.
+The flat `src/auth`, `src/db`, and `src/lib` layout has moved to this structure:
+`src/auth` is now `src/features/auth`, `src/db` is now `src/platform/db`, and `src/lib`
+is split across `src/platform`, `src/shared`, and `src/worker`. The matching
+`test/auth`, `test/db`, and `test/lib` suites moved to `test/features/auth`,
+`test/platform`, and `test/shared`/`test/worker`.
 
 - New code follows this convention immediately.
-- Existing files move in behavior-preserving chunks: move, update imports, run the
-  verification set, then change behavior in a separate step.
+- Future feature slices — `features/auth/presentation`, `src/components`, and others —
+  are added only when a real need appears, not to fill a template.
+- Any further restructuring moves in behavior-preserving chunks: move, update imports,
+  run the verification set, then change behavior in a separate step.
 - Do not leave a feature half-moved across a behavior change. Keep the old path working
   until the new one is complete.
 
