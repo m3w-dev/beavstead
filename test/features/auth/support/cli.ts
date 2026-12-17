@@ -35,7 +35,7 @@ export interface CliResult {
 export function runAuthCli(databaseUrl: string, args: readonly string[]): CliResult {
   const result = spawnSync(
     process.execPath,
-    ['src/features/auth/cli/main.ts', ...args],
+    ['--conditions=react-server', 'src/features/auth/cli/main.ts', ...args],
     {
       cwd: repoRoot,
       env: { ...process.env, DATABASE_URL: databaseUrl },

@@ -1,3 +1,5 @@
+import 'server-only';
+
 import { DEVICE_EMAIL } from '../domain/identity.ts';
 import {
   InviteError,
@@ -8,7 +10,15 @@ import {
   type Invite,
   type PendingInvite,
 } from '../domain/invite.ts';
-import type { InviteRecord, InviteStore, InviteWrite, TokenService } from './ports.ts';
+import type {
+  InviteRecord,
+  InviteService,
+  InviteStore,
+  InviteWrite,
+  TokenService,
+} from './ports.ts';
+
+export type { InviteService } from './ports.ts';
 
 const DEFAULT_EXPIRY_DAYS = 7;
 const MILLISECONDS_PER_DAY = 24 * 60 * 60 * 1000;
@@ -28,13 +38,6 @@ function toInvite(record: InviteRecord, token: string): Invite {
 export interface InviteServiceDependencies {
   store: InviteStore;
   tokens: TokenService;
-}
-
-/** Invite operations the application exposes to adapters. */
-export interface InviteService {
-  createInvite(input: CreateInviteInput): Promise<Invite>;
-  findPending(email: string): Promise<PendingInvite | null>;
-  markAccepted(email: string): Promise<void>;
 }
 
 /**

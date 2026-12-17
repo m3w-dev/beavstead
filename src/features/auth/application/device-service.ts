@@ -1,14 +1,13 @@
+import 'server-only';
+
 import { DEVICE_DISPLAY_NAME, DEVICE_EMAIL } from '../domain/identity.ts';
-import type { DeviceStore, DeviceUser } from './ports.ts';
+import type { DeviceService, DeviceStore, DeviceUser } from './ports.ts';
+
+export type { DeviceService } from './ports.ts';
 
 /** Collaborators used to ensure the reserved device account exists. */
 export interface DeviceServiceDependencies {
   store: DeviceStore;
-}
-
-/** Device-account operations the application exposes to adapters. */
-export interface DeviceService {
-  ensureDeviceUser(householdId?: string): Promise<DeviceUser>;
 }
 
 /**

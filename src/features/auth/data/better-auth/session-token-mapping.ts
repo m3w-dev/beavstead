@@ -1,3 +1,5 @@
+import 'server-only';
+
 import type { Where } from 'better-auth';
 import { hashToken } from '../crypto/token-service';
 

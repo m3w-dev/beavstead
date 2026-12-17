@@ -1,3 +1,5 @@
+import 'server-only';
+
 import { normalizeEmail } from '../domain/invite.ts';
 
 /** Input accepted by {@link shouldSendSignInCode}. */

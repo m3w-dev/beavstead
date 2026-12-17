@@ -1,3 +1,5 @@
+import 'server-only';
+
 import type postgres from 'postgres';
 import { createInviteService } from '../application/invite-service.ts';
 import { nodeTokenService } from '../data/crypto/token-service.ts';

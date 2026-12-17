@@ -1,11 +1,12 @@
+import 'server-only';
+
 import { APIError } from 'better-auth';
 import type { BetterAuthOptions } from 'better-auth';
 import { createAuthMiddleware } from 'better-auth/api';
 import type postgres from 'postgres';
 import type { Mailer } from '../../../../platform/email';
-import type { InviteService } from '../../application/invite-service';
 import { shouldSendSignInCode } from '../../application/otp-policy';
-import type { InviteStore } from '../../application/ports';
+import type { InviteService, InviteStore } from '../../application/ports';
 import { DEVICE_EMAIL } from '../../domain/identity';
 import { normalizeEmail } from '../../domain/invite';
 import { PIN_SESSION_TTL_SECONDS } from '../../domain/session';

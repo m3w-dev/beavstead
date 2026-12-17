@@ -1,3 +1,5 @@
+import 'server-only';
+
 import { createHmac } from 'node:crypto';
 import { kyselyAdapter } from '@better-auth/kysely-adapter';
 import type {
@@ -9,8 +11,7 @@ import { emailOTP } from 'better-auth/plugins/email-otp';
 import type { Kysely } from 'kysely';
 import type postgres from 'postgres';
 import type { Mailer } from '../../../../platform/email';
-import type { InviteService } from '../../application/invite-service';
-import type { InviteStore } from '../../application/ports';
+import type { InviteService, InviteStore } from '../../application/ports';
 import { PERSONAL_SESSION_TTL_SECONDS } from '../../domain/session';
 import { wrapSessionTokenAdapter } from './adapter';
 import { DISABLED_PATHS } from './disabled-paths';

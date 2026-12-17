@@ -1,5 +1,8 @@
 // Node runs this file directly, so the explicit `.ts` extensions are required;
 // `allowImportingTsExtensions` in tsconfig permits them.
+
+import 'server-only';
+
 import { resolveDatabaseUrl } from './connection.ts';
 import { runMigrations } from './runner.ts';
 

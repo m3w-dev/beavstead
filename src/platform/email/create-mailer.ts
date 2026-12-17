@@ -1,6 +1,7 @@
+import 'server-only';
+
 import type { MailConfig } from './config';
 import { ConsoleMailer } from './console-mailer';
-import { MailerError } from './mailer';
 import type { Mailer, MailerDependencies } from './mailer';
 import { ResendMailer } from './resend-mailer';
 
@@ -19,15 +20,11 @@ export function createMailer(
     return new ConsoleMailer(dependencies);
   }
 
-  if (config.resendApiKey === undefined || config.resendApiKey === '') {
-    throw new MailerError('RESEND_API_KEY is required for the Resend transport');
-  }
-  if (config.from === undefined || config.from === '') {
-    throw new MailerError('EMAIL_FROM is required for the Resend transport');
-  }
-
   return new ResendMailer(
-    { resendApiKey: config.resendApiKey, from: config.from },
+    {
+      ...(config.resendApiKey === undefined ? {} : { resendApiKey: config.resendApiKey }),
+      ...(config.from === undefined ? {} : { from: config.from }),
+    },
     dependencies,
   );
 }

@@ -19,8 +19,9 @@ const LAYERS = new Set([
   'cli',
 ]);
 
-// Framework and driver packages that must not reach domain or application.
-const FORBIDDEN_CORE_PACKAGES = [
+// Framework and driver packages that must not reach runtime-neutral shared code.
+// Pure libraries such as zod are allowed.
+const FORBIDDEN_SHARED_PACKAGES = [
   'next',
   'react',
   'react-dom',
@@ -29,7 +30,6 @@ const FORBIDDEN_CORE_PACKAGES = [
   'kysely-postgres-js',
   'better-auth',
   '@better-auth/',
-  'zod',
 ];
 
 // Layers that may import another feature's public index.ts.
@@ -38,6 +38,7 @@ const CROSS_FEATURE_INDEX_IMPORTERS = new Set([
   'data',
   'network',
   'feature-root',
+  'feature-config',
   'app',
   'worker',
 ]);
@@ -47,11 +48,13 @@ const REASONS = {
   application: 'application may only import same-feature domain/application or shared',
   data: 'data may only import same-feature domain/application/data, platform, or shared',
   network:
-    'network may only import same-feature application/domain/network, its feature index, or shared',
+    'network may only import same-feature application/domain/network or shared',
   presentation:
-    'presentation may only import same-feature application/domain/data/presentation, network client, shared, or components',
+    'presentation may only import same-feature application/domain/query data/presentation, network client, shared, or components',
   cli: 'cli may only import same-feature application/data/domain/cli, platform, or shared',
   'feature-root': 'feature entrypoints may only import this feature, platform, or shared',
+  'feature-config':
+    'feature config modules may only import this feature, platform, or shared',
   app: 'app may only import feature entrypoints, platform, shared, or components',
   components: 'components may only import shared or other components',
   platform: 'platform may only import shared or other platform modules',
@@ -72,45 +75,45 @@ function classify(file) {
   const rel = relativeToRoot(file);
 
   if (rel === 'src/instrumentation.ts' || rel.startsWith('src/app/')) {
-    return { kind: 'app' };
+    return { kind: 'app', rel };
   }
   if (rel.startsWith('src/components/')) {
-    return { kind: 'components' };
+    return { kind: 'components', rel };
   }
   if (rel.startsWith('src/platform/')) {
-    return { kind: 'platform' };
+    return { kind: 'platform', rel };
   }
   if (rel.startsWith('src/shared/')) {
-    return { kind: 'shared' };
+    return { kind: 'shared', rel };
   }
   if (rel.startsWith('src/worker/')) {
-    return { kind: 'worker' };
+    return { kind: 'worker', rel };
   }
 
   const featureMatch = rel.match(/^src\/features\/([^/]+)\/(.+)$/);
   if (featureMatch === null) {
-    return { kind: 'unknown' };
+    return { kind: 'unknown', rel };
   }
 
   const [, feature, rest] = featureMatch;
-  if (rest === 'index.ts' || rest === 'index.tsx') {
-    return { kind: 'feature-root', feature, root: 'index' };
+  if (rest === 'index.ts') {
+    return { kind: 'feature-root', feature, root: 'index', rel };
   }
   if (rest === 'config.ts' || rest === 'config.tsx') {
-    return { kind: 'feature-root', feature, root: 'config' };
+    return { kind: 'feature-config', feature, root: 'config', rel };
   }
 
   const segments = rest.split('/');
   if (segments.length > 1 && LAYERS.has(segments[0])) {
-    const result = { kind: 'feature-layer', feature, layer: segments[0] };
+    const result = { kind: 'feature-layer', feature, layer: segments[0], rel };
     if (segments[0] === 'network' && ['client', 'server', 'contracts'].includes(segments[1])) {
       result.sublayer = segments[1];
     }
     return result;
   }
 
-  // Anything else in a feature is treated as a feature entrypoint (conservative).
-  return { kind: 'feature-root', feature, root: 'other' };
+  // Anything else in a feature is a non-entrypoint feature file.
+  return { kind: 'feature-config', feature, root: 'other', rel };
 }
 
 function readSourceFiles(dir) {
@@ -121,7 +124,7 @@ function readSourceFiles(dir) {
     const full = path.join(dir, entry.name);
     if (entry.isDirectory()) {
       files.push(...readSourceFiles(full));
-    } else if (entry.isFile() && /\.(ts|tsx)$/.test(entry.name)) {
+    } else if (entry.isFile() && /\.(?:[cm]?ts|tsx)$/.test(entry.name)) {
       files.push(full);
     }
   }
@@ -340,7 +343,11 @@ function findSpecifiers(source) {
       if (next?.type === 'punct' && next.value === '(') {
         for (let inner = index + 2; inner < tokens.length; inner += 1) {
           if (tokens[inner].type === 'string') {
-            specifiers.push({ specifier: tokens[inner].value, line: token.line });
+            specifiers.push({
+              specifier: tokens[inner].value,
+              line: token.line,
+              sideEffect: false,
+            });
             break;
           }
           if (tokens[inner].type === 'punct' && tokens[inner].value === ')') {
@@ -350,14 +357,18 @@ function findSpecifiers(source) {
         continue;
       }
       if (next?.type === 'string') {
-        specifiers.push({ specifier: next.value, line: token.line }); // side-effect import
+        specifiers.push({ specifier: next.value, line: token.line, sideEffect: true }); // side-effect import
         continue;
       }
     }
 
     const fromSpecifier = findFromSpecifier(tokens, index + 1);
     if (fromSpecifier !== null) {
-      specifiers.push({ specifier: fromSpecifier.value, line: token.line });
+      specifiers.push({
+        specifier: fromSpecifier.value,
+        line: token.line,
+        sideEffect: false,
+      });
     }
   }
 
@@ -368,11 +379,18 @@ function isInternalSpecifier(specifier) {
   return specifier.startsWith('.') || specifier.startsWith('@/');
 }
 
-function isForbiddenCorePackage(specifier) {
-  return FORBIDDEN_CORE_PACKAGES.some((pkg) =>
+function isForbiddenSharedPackage(specifier) {
+  return FORBIDDEN_SHARED_PACKAGES.some((pkg) =>
     pkg.endsWith('/')
       ? specifier.startsWith(pkg)
       : specifier === pkg || specifier.startsWith(`${pkg}/`),
+  );
+}
+
+function isAllowedPresentationDataTarget(target) {
+  return (
+    /^src\/features\/[^/]+\/data\/(?:queries|mutations)\//.test(target.rel) ||
+    /^src\/features\/[^/]+\/data\/query-keys\.(?:[cm]?ts|tsx)$/.test(target.rel)
   );
 }
 
@@ -433,8 +451,7 @@ function targetReason(importer, target) {
         (sameFeature &&
           (target.layer === 'application' ||
             target.layer === 'domain' ||
-            target.layer === 'network')) ||
-        (sameFeature && target.kind === 'feature-root' && target.root === 'index')
+            target.layer === 'network'))
         ? null
         : REASONS.network;
 
@@ -444,7 +461,7 @@ function targetReason(importer, target) {
         (sameFeature &&
           (target.layer === 'application' ||
             target.layer === 'domain' ||
-            target.layer === 'data' ||
+            (target.layer === 'data' && isAllowedPresentationDataTarget(target)) ||
             target.layer === 'presentation' ||
             (target.layer === 'network' && target.sublayer === 'client')))
         ? null
@@ -462,11 +479,15 @@ function targetReason(importer, target) {
         : REASONS.cli;
 
     case 'feature-root':
+    case 'feature-config':
       return target.kind === 'shared' ||
         target.kind === 'platform' ||
-        (sameFeature && (target.kind === 'feature-layer' || target.kind === 'feature-root'))
+        (sameFeature &&
+          (target.kind === 'feature-layer' ||
+            target.kind === 'feature-root' ||
+            target.kind === 'feature-config'))
         ? null
-        : REASONS['feature-root'];
+        : REASONS[ruleKind(importer)];
 
     case 'app':
       return target.kind === 'platform' ||
@@ -504,15 +525,31 @@ function targetReason(importer, target) {
 }
 
 function checkSpecifier(importer, specifier) {
-  if (specifier.startsWith('node:')) {
+  const rule = ruleKind(importer);
+
+  if (specifier === 'server-only' || specifier === 'client-only') {
+    if (specifier === requiredMarkerFor(importer)) {
+      return null;
+    }
+    if (rule === 'domain' || rule === 'application' || rule === 'shared') {
+      return `${rule} may not import external package "${specifier}"`;
+    }
     return null;
   }
 
-  const rule = ruleKind(importer);
+  if (specifier.startsWith('node:')) {
+    if (rule === 'domain' || rule === 'application' || rule === 'shared') {
+      return `${rule} may not import Node built-in "${specifier}"`;
+    }
+    return null;
+  }
 
   if (!isInternalSpecifier(specifier)) {
-    if ((rule === 'domain' || rule === 'application') && isForbiddenCorePackage(specifier)) {
-      return `${rule} may not import framework/driver package "${describePackage(specifier)}"`;
+    if (rule === 'domain' || rule === 'application') {
+      return `${rule} may not import external package "${describePackage(specifier)}"`;
+    }
+    if (rule === 'shared' && isForbiddenSharedPackage(specifier)) {
+      return `shared may not import framework/driver package "${describePackage(specifier)}"`;
     }
     return null;
   }
@@ -542,6 +579,96 @@ function checkSpecifier(importer, specifier) {
   return targetReason(importer, target);
 }
 
+function requiredMarkerFor(importer) {
+  if (importer.kind === 'feature-layer') {
+    if (
+      importer.layer === 'application' ||
+      importer.layer === 'data' ||
+      importer.layer === 'cli'
+    ) {
+      return 'server-only';
+    }
+    if (importer.layer === 'network') {
+      if (/^src\/features\/[^/]+\/network\/server\//.test(importer.rel)) {
+        return 'server-only';
+      }
+      if (/^src\/features\/[^/]+\/network\/client\//.test(importer.rel)) {
+        return 'client-only';
+      }
+    }
+    if (
+      importer.layer === 'presentation' &&
+      /^src\/features\/[^/]+\/presentation\/client\//.test(importer.rel)
+    ) {
+      return 'client-only';
+    }
+    return null;
+  }
+
+  if (importer.kind === 'feature-root') {
+    return 'server-only';
+  }
+  if (importer.kind === 'feature-config' && importer.root === 'config') {
+    return 'server-only';
+  }
+  if (
+    importer.kind === 'platform' &&
+    (importer.rel.startsWith('src/platform/db/') ||
+      importer.rel.startsWith('src/platform/email/'))
+  ) {
+    return 'server-only';
+  }
+  return null;
+}
+
+function findFeatureCycles(edges) {
+  const adjacency = new Map();
+  for (const edge of edges) {
+    if (!adjacency.has(edge.from)) {
+      adjacency.set(edge.from, []);
+    }
+    adjacency.get(edge.from).push(edge);
+  }
+
+  const violations = [];
+  const visited = new Set();
+  const visiting = new Set();
+  const stack = [];
+
+  function visit(feature) {
+    visiting.add(feature);
+    stack.push(feature);
+
+    for (const edge of adjacency.get(feature) ?? []) {
+      if (visiting.has(edge.to)) {
+        const start = stack.indexOf(edge.to);
+        const cycle = [...stack.slice(start), edge.to];
+        violations.push({
+          kind: 'import',
+          file: edge.file,
+          line: edge.line,
+          specifier: edge.specifier,
+          reason: `feature dependency cycle: ${cycle.join(' -> ')}`,
+        });
+      } else if (!visited.has(edge.to)) {
+        visit(edge.to);
+      }
+    }
+
+    stack.pop();
+    visiting.delete(feature);
+    visited.add(feature);
+  }
+
+  for (const feature of [...adjacency.keys()].sort()) {
+    if (!visited.has(feature)) {
+      visit(feature);
+    }
+  }
+
+  return violations;
+}
+
 function main() {
   if (!existsSync(srcDir)) {
     console.error(`FAIL precondition: ${relativeToRoot(srcDir)} not found.`);
@@ -550,21 +677,67 @@ function main() {
   }
 
   const violations = [];
+  const featureEdges = [];
   const files = readSourceFiles(srcDir);
 
   for (const file of files) {
     const importer = { ...classify(file), file };
+    const relFile = relativeToRoot(file);
     const source = readFileSync(file, 'utf8');
-    for (const { specifier, line } of findSpecifiers(source)) {
+    const specifiers = findSpecifiers(source);
+
+    const requiredMarker = requiredMarkerFor(importer);
+    if (
+      requiredMarker !== null &&
+      !specifiers.some(
+        (entry) => entry.sideEffect && entry.specifier === requiredMarker,
+      )
+    ) {
+      violations.push({
+        kind: 'marker',
+        file: relFile,
+        line: 1,
+        specifier: requiredMarker,
+        reason: `missing required "${requiredMarker}" marker import`,
+      });
+    }
+
+    for (const { specifier, line } of specifiers) {
       const reason = checkSpecifier(importer, specifier);
       if (reason !== null) {
-        violations.push({ file: relativeToRoot(file), line, specifier, reason });
+        violations.push({ kind: 'import', file: relFile, line, specifier, reason });
+      }
+
+      if (importer.feature !== undefined && isInternalSpecifier(specifier)) {
+        const resolved = resolveTarget(file, specifier);
+        if (resolved !== null) {
+          const { target } = resolved;
+          if (
+            target.feature !== undefined &&
+            target.feature !== importer.feature &&
+            target.kind === 'feature-root' &&
+            target.root === 'index'
+          ) {
+            featureEdges.push({
+              from: importer.feature,
+              to: target.feature,
+              file: relFile,
+              line,
+              specifier,
+            });
+          }
+        }
       }
     }
   }
 
+  violations.push(...findFeatureCycles(featureEdges));
+
   violations.sort(
-    (a, b) => a.file.localeCompare(b.file) || a.line - b.line || a.specifier.localeCompare(b.specifier),
+    (a, b) =>
+      a.file.localeCompare(b.file) ||
+      a.line - b.line ||
+      (a.specifier ?? '').localeCompare(b.specifier ?? ''),
   );
 
   if (violations.length === 0) {
@@ -573,9 +746,13 @@ function main() {
   }
 
   for (const violation of violations) {
-    console.log(
-      `${violation.file}:${violation.line}: import "${violation.specifier}" -> ${violation.reason}`,
-    );
+    if (violation.kind === 'marker') {
+      console.log(`${violation.file}:${violation.line}: ${violation.reason}`);
+    } else {
+      console.log(
+        `${violation.file}:${violation.line}: import "${violation.specifier}" -> ${violation.reason}`,
+      );
+    }
   }
   process.exitCode = 1;
 }

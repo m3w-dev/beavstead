@@ -1,4 +1,6 @@
-import { readMailConfig } from '../../platform/email';
+import 'server-only';
+
+import { MailConfigError, readMailConfig } from '../../platform/email';
 import type { MailConfig } from '../../platform/email';
 
 /** Resolved authentication configuration derived from the environment. */
@@ -15,7 +17,13 @@ export class AuthConfigError extends Error {
   readonly variable: string;
 
   constructor(variable: string, detail?: string) {
-    super(detail === undefined ? `Invalid or missing ${variable}` : `${detail} (${variable})`);
+    const message =
+      detail === undefined
+        ? `Invalid or missing ${variable}`
+        : detail.includes(variable)
+          ? detail
+          : `${detail} (${variable})`;
+    super(message);
     this.name = 'AuthConfigError';
     this.variable = variable;
   }
@@ -62,10 +70,20 @@ export function readAuthConfig(env: NodeJS.ProcessEnv): AuthConfig {
   const baseURL = readNonEmpty(env.BETTER_AUTH_URL);
   const cookieSecure = readCookieSecure(env, baseURL);
 
+  let mail: MailConfig;
+  try {
+    mail = readMailConfig(env);
+  } catch (error) {
+    if (error instanceof MailConfigError) {
+      throw new AuthConfigError(error.variable, error.message);
+    }
+    throw error;
+  }
+
   return {
     secret,
     ...(baseURL === undefined ? {} : { baseURL }),
     cookieSecure,
-    mail: readMailConfig(env),
+    mail,
   };
 }

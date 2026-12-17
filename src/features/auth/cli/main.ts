@@ -9,6 +9,9 @@
  * The explicit `.ts` extensions keep this entrypoint runnable directly, the
  * same way `src/platform/db/migrate.ts` is.
  */
+
+import 'server-only';
+
 import { createClient, resolveDatabaseUrl } from '../../../platform/db/connection.ts';
 import { INVITE_ROLES, isRole } from '../domain/invite.ts';
 import type { Role } from '../domain/identity.ts';

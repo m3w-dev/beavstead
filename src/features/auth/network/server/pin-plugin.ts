@@ -1,9 +1,14 @@
+import 'server-only';
+
 import type { BetterAuthPlugin } from 'better-auth';
 import { APIError, createAuthEndpoint } from 'better-auth/api';
 import { setSessionCookie } from 'better-auth/cookies';
 import { z } from 'zod';
-import type { DeviceService } from '../../application/device-service';
-import type { PinHasher, PinStore } from '../../application/ports';
+import type {
+  DeviceService,
+  PinHasher,
+  PinStore,
+} from '../../application/ports';
 import { DEVICE_EMAIL } from '../../domain/identity';
 import { PIN_SESSION_TTL_SECONDS } from '../../domain/session';
 

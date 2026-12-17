@@ -1,4 +1,11 @@
+import 'server-only';
+
 import type { Role } from '../domain/identity.ts';
+import type {
+  CreateInviteInput,
+  Invite,
+  PendingInvite,
+} from '../domain/invite.ts';
 
 /** Generates and hashes opaque tokens such as invite links. */
 export interface TokenService {
@@ -92,4 +99,16 @@ export interface HouseholdPin {
 export interface PinStore {
   /** The single household's PIN hash, or null when none is configured. */
   readHouseholdPin(): Promise<HouseholdPin | null>;
+}
+
+/** Invite operations the application exposes to adapters. */
+export interface InviteService {
+  createInvite(input: CreateInviteInput): Promise<Invite>;
+  findPending(email: string): Promise<PendingInvite | null>;
+  markAccepted(email: string): Promise<void>;
+}
+
+/** Device-account operations the application exposes to adapters. */
+export interface DeviceService {
+  ensureDeviceUser(householdId?: string): Promise<DeviceUser>;
 }

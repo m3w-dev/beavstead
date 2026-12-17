@@ -164,16 +164,20 @@ export function runMigrateCli(
   databaseUrl: string,
   migrationsDir?: string,
 ): MigrateCliResult {
-  const result = spawnSync(process.execPath, ['src/platform/db/migrate.ts'], {
-    cwd: repoRoot,
-    env: {
-      ...process.env,
-      DATABASE_URL: databaseUrl,
-      ...(migrationsDir ? { BEAVSTEAD_MIGRATIONS_DIR: migrationsDir } : {}),
+  const result = spawnSync(
+    process.execPath,
+    ['--conditions=react-server', 'src/platform/db/migrate.ts'],
+    {
+      cwd: repoRoot,
+      env: {
+        ...process.env,
+        DATABASE_URL: databaseUrl,
+        ...(migrationsDir ? { BEAVSTEAD_MIGRATIONS_DIR: migrationsDir } : {}),
+      },
+      encoding: 'utf8',
+      timeout: 30_000,
     },
-    encoding: 'utf8',
-    timeout: 30_000,
-  });
+  );
 
   return {
     status: result.status,

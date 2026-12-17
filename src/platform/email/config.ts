@@ -1,4 +1,7 @@
 /** Mail deliveries supported by the application. */
+
+import 'server-only';
+
 export type MailTransport = 'console' | 'resend';
 
 /** Mail delivery settings resolved from the environment. */

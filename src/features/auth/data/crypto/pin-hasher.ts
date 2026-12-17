@@ -1,3 +1,5 @@
+import 'server-only';
+
 import { randomBytes, scrypt, timingSafeEqual, type ScryptOptions } from 'node:crypto';
 import type { PinHasher } from '../../application/ports.ts';
 import { InvalidPinError, isValidPin } from '../../domain/pin.ts';

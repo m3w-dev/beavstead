@@ -1,10 +1,12 @@
+import 'server-only';
+
 import { MailerError } from './mailer';
 import type { Mailer, MailerDependencies, SignInCodeMessage } from './mailer';
 
 /** Resolved settings required by the Resend transport. */
 export interface ResendMailerConfig {
-  readonly resendApiKey: string;
-  readonly from: string;
+  readonly resendApiKey?: string;
+  readonly from?: string;
 }
 
 const RESEND_ENDPOINT = 'https://api.resend.com/emails';
@@ -36,6 +38,14 @@ export class ResendMailer implements Mailer {
   }
 
   async sendSignInCode(message: SignInCodeMessage): Promise<void> {
+    const { resendApiKey, from } = this.config;
+    if (resendApiKey === undefined || resendApiKey === '') {
+      throw new MailerError('RESEND_API_KEY is required for the Resend transport');
+    }
+    if (from === undefined || from === '') {
+      throw new MailerError('EMAIL_FROM is required for the Resend transport');
+    }
+
     const fetchImpl = this.dependencies.fetch ?? fetch;
 
     let response: Response;
@@ -43,10 +53,10 @@ export class ResendMailer implements Mailer {
       response = await fetchImpl(RESEND_ENDPOINT, {
         method: 'POST',
         headers: {
-          authorization: `Bearer ${this.config.resendApiKey}`,
+          authorization: `Bearer ${resendApiKey}`,
           'content-type': 'application/json',
         },
-        body: resendBody(this.config.from, message),
+        body: resendBody(from, message),
         signal: AbortSignal.timeout(10_000),
       });
     } catch (error) {

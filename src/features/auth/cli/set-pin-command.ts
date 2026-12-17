@@ -1,3 +1,5 @@
+import 'server-only';
+
 import type postgres from 'postgres';
 import { createDeviceService } from '../application/device-service.ts';
 import { nodePinHasher } from '../data/crypto/pin-hasher.ts';
