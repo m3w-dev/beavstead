@@ -82,6 +82,8 @@ Server-only (start the file with `import 'server-only';`):
 - `features/*/data`
 - `features/*/network/server`
 - `features/*/cli`
+- `features/*/index.ts`
+- `features/*/config.ts`
 - `platform/db`, `platform/email`, and other platform server adapters
 
 Client-only (start the file with `import 'client-only';` where appropriate):
@@ -222,10 +224,10 @@ TanStack Query is only for client-side server state.
 ## 9. Enforcement
 
 - `pnpm verify:boundaries` runs `scripts/check-boundaries.mjs`, which scans `src/`
-  (`.ts`, `.tsx`, `.mts`, `.cts`) for the import and runtime rules in this file,
+  (`.ts`, `.tsx`, `.mts`, `.cts`) for the import and runtime rules in this file and
   requires `server-only`/`client-only` markers on the documented server/client
-  layers, and checks that tests mirror the source layout rather than import-scanning
-  `test/`. Run it with the normal verification set: `pnpm lint`, `pnpm typecheck`,
+  layers. Tests mirror the source layout by convention and are not import-scanned.
+  Run it with the normal verification set: `pnpm lint`, `pnpm typecheck`,
   `pnpm test`, `pnpm verify:boundaries`.
 - The only allowed exceptions are `src/app` and `src/instrumentation.ts`. Do not add
   new exceptions without updating this file and the boundary check.
