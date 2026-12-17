@@ -33,7 +33,9 @@ src/
 - `src/platform` holds cross-cutting server infrastructure such as `db`, `email`, and
   other shared adapters. It knows nothing about features or the app.
 - `src/shared` holds pure, runtime-neutral code: types, guards, formatting, and
-  primitives with no Node, browser, React, database, or framework dependency.
+  primitives with no Node, browser, React, database, or framework dependency. It may
+  import pure libraries such as `zod`, but must stay free of Node, browser, React,
+  database, and framework APIs.
 - `src/worker` is the process entrypoint. It composes feature and platform public
   APIs; business logic does not live there.
 
@@ -103,8 +105,10 @@ Allowed runtime edges:
   application/data and platform modules because they run on the server.
 
 `domain` and `shared` must not import Node built-ins, browser APIs, React, database
-clients, or framework modules. If a rule needs a clock, randomness, I/O, or a request,
-define a port and pass the value in.
+clients, or framework modules. `shared` may import pure libraries such as `zod`;
+`domain` and `application` may use shared code but must not import external packages
+directly. If a rule needs a clock, randomness, I/O, or a request, define a port and
+pass the value in.
 
 ## 4. Dependency rule
 
@@ -114,7 +118,7 @@ Dependencies point inward and downward. A module may import only what its row al
 | --- | --- |
 | `presentation` | `application`, `data` query/mutation options, `domain`, `shared`, `src/components` |
 | `application` | `domain`, `shared`, its own ports |
-| `data` | `domain`, `application` ports/DTOs, `platform`, `shared` |
+| `data` | `domain`, `application` ports, DTOs, and types (not concrete services), `platform`, `shared` |
 | `network` | `application`, `domain`, `shared`, `contracts` |
 | `src/components` | `shared`, other `src/components` |
 | `src/app` | feature public API (`@/features/<name>`), `platform`, `shared`, `src/components` |
@@ -141,11 +145,16 @@ Forbidden:
 - Test files: 300 lines soft cap.
 - One primary responsibility per file. Split by reason to change, not by line count
   alone; size limits are a prompt to split, not the goal.
-- Use kebab-case file names. Suffix by role:
+- Use kebab-case file names. For new files, suffix by role as guidance:
 
 | Suffix | Role |
 | --- | --- |
 | `.use-case.ts` | application use case |
+| `.service.ts` | small use-case service |
+| `.store.ts` | persistence adapter |
+| `.plugin.ts` | Better Auth plugin |
+| `.mailer.ts` | mail transport |
+| `.hasher.ts` | crypto adapter |
 | `.repository.ts` | data repository |
 | `.source.ts` | external or local data source |
 | `.mapper.ts` | row/DTO/domain mapping |
@@ -158,7 +167,10 @@ Forbidden:
 | `.component.tsx` | React component |
 
 Name for the concept, not the layer: `accept-invite.use-case.ts`, not
-`invite-use-case-2.ts`. A file should be describable in one sentence.
+`invite-use-case-2.ts`. Descriptive names for moved files are acceptable when they
+match a listed pattern, such as `device-service.ts`, `invite-store.ts`,
+`pin-plugin.ts`, `console-mailer.ts`, `pin-hasher.ts`, or `auth-route.ts`. A file
+should be describable in one sentence.
 
 ## 6. SOLID
 
@@ -184,10 +196,10 @@ test/
   worker/...
 ```
 
-- `domain` and `application` tests use fakes for ports. They must not need PostgreSQL,
-  HTTP, or a running Next.js server.
-- `data` and `network` tests use real PostgreSQL or a real handler when the boundary is
-  crossed. Test the adapter against the technology it adapts.
+- `domain` and `application` unit tests use fakes for ports and need no PostgreSQL,
+  HTTP, or running Next.js server.
+- `.integration.test.ts` suites may wire real adapters and PostgreSQL where the boundary
+  is crossed. Test the adapter against the technology it adapts.
 - `presentation` tests cover view models and hooks; keep component tests focused on
   behavior the user can observe.
 - Shared support code lives in fixtures and harness modules split by concern. No
@@ -209,9 +221,12 @@ TanStack Query is only for client-side server state.
 
 ## 9. Enforcement
 
-- `pnpm verify:boundaries` runs `scripts/check-boundaries.mjs` and checks the import
-  and runtime rules in this file. Run it with the normal verification set:
-  `pnpm lint`, `pnpm typecheck`, `pnpm test`, `pnpm verify:boundaries`.
+- `pnpm verify:boundaries` runs `scripts/check-boundaries.mjs`, which scans `src/`
+  (`.ts`, `.tsx`, `.mts`, `.cts`) for the import and runtime rules in this file,
+  requires `server-only`/`client-only` markers on the documented server/client
+  layers, and checks that tests mirror the source layout rather than import-scanning
+  `test/`. Run it with the normal verification set: `pnpm lint`, `pnpm typecheck`,
+  `pnpm test`, `pnpm verify:boundaries`.
 - The only allowed exceptions are `src/app` and `src/instrumentation.ts`. Do not add
   new exceptions without updating this file and the boundary check.
 - If a rule blocks a legitimate need, change the architecture or the rule explicitly.

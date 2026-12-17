@@ -197,6 +197,7 @@ pnpm auth:invite      # create an invite: auth:invite <email> <admin|member|limi
 pnpm auth:set-pin     # set the household PIN: auth:set-pin <six digits>
 pnpm lint             # eslint .
 pnpm typecheck        # next typegen && tsc --noEmit
+pnpm verify:boundaries # check module layering rules (scripts/check-boundaries.mjs)
 pnpm build            # next build -> .next/standalone
 pnpm build:worker     # esbuild -> dist/worker.js
 pnpm verify:profiles  # needs pnpm build first
