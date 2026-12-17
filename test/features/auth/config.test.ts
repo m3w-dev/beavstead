@@ -101,3 +101,15 @@ describe('readAuthConfig cookieSecure', () => {
     expect(config().cookieSecure).toBe(false);
   });
 });
+
+describe('readAuthConfig mail', () => {
+  it('wraps a mail config failure into AuthConfigError naming the missing variable', () => {
+    const error = authConfigError(() =>
+      readAuthConfig(env({ BETTER_AUTH_SECRET: SECRET, EMAIL_TRANSPORT: 'resend' })),
+    );
+
+    expect(error).toBeInstanceOf(AuthConfigError);
+    expect(error.variable).toBe('RESEND_API_KEY');
+    expect(error.message).toContain('RESEND_API_KEY');
+  });
+});

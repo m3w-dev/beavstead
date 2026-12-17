@@ -1,7 +1,6 @@
-/** A one-time sign-in code to deliver to a recipient. */
-
 import 'server-only';
 
+/** A one-time sign-in code to deliver to a recipient. */
 export interface SignInCodeMessage {
   /** Recipient address. */
   readonly to: string;

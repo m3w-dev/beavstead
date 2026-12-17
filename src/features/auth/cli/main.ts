@@ -1,10 +1,12 @@
 /**
  * Operator CLI for household authentication setup.
  *
- * Run from the repository root with Node's built-in TypeScript support:
+ * Run from the repository root through the package scripts, which supply the
+ * `react-server` condition required by the server-only modules this entrypoint
+ * imports:
  *
- *   node src/features/auth/cli/main.ts invite <email> <role>
- *   node src/features/auth/cli/main.ts set-pin <pin>
+ *   pnpm auth:invite <email> <role>
+ *   pnpm auth:set-pin <pin>
  *
  * The explicit `.ts` extensions keep this entrypoint runnable directly, the
  * same way `src/platform/db/migrate.ts` is.
@@ -21,8 +23,8 @@ import { runSetPinCommand } from './set-pin-command.ts';
 
 const USAGE = [
   'Usage:',
-  '  node src/features/auth/cli/main.ts invite <email> <role>',
-  '  node src/features/auth/cli/main.ts set-pin <pin>',
+  '  pnpm auth:invite <email> <role>',
+  '  pnpm auth:set-pin <pin>',
   '',
   `Roles: ${INVITE_ROLES.join(', ')}`,
   `PIN: exactly ${PIN_LENGTH} ASCII digits`,

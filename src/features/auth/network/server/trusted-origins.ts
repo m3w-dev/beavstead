@@ -1,7 +1,6 @@
-/** Input accepted by {@link buildTrustedOrigins}. */
-
 import 'server-only';
 
+/** Input accepted by {@link buildTrustedOrigins}. */
 export interface TrustedOriginOptions {
   /** Public origin Better Auth trusts, when configured. */
   baseURL?: string;

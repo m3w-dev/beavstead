@@ -61,9 +61,9 @@ function requireNonEmpty(env: NodeJS.ProcessEnv, variable: string): string {
 /**
  * Read and validate authentication configuration from an environment object.
  *
- * @throws {AuthConfigError} When a required authentication variable is absent
- * or a variable holds an unsupported value. Mail variable failures propagate
- * from `readMailConfig`.
+ * @throws {AuthConfigError} When a required authentication variable is absent,
+ * a variable holds an unsupported value, or `readMailConfig` rejects a mail
+ * variable. A `MailConfigError` is caught and rethrown as an `AuthConfigError`.
  */
 export function readAuthConfig(env: NodeJS.ProcessEnv): AuthConfig {
   const secret = requireNonEmpty(env, 'BETTER_AUTH_SECRET');

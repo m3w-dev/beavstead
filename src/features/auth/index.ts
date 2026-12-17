@@ -22,7 +22,6 @@ import { buildTrustedOrigins } from './network/server/trusted-origins';
 
 export type { AuthRateLimitOptions };
 export { createAuthHandler } from './network/server/auth-route';
-
 /** Input accepted by {@link createAuth}. */
 export interface CreateAuthOptions {
   /** PostgreSQL connection string. */
@@ -126,7 +125,6 @@ async function createAuthFromEnvironment(): Promise<AuthBundle> {
       '[beavstead] EMAIL_TRANSPORT=console: sign-in codes are written to the server log. Configure RESEND_API_KEY and EMAIL_FROM for real email delivery.',
     );
   }
-
   return createAuth({
     databaseUrl: resolveDatabaseUrl(process.env),
     secret: config.secret,

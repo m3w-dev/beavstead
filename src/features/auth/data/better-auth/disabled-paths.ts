@@ -1,7 +1,6 @@
-/** Paths that are not part of this application's invitation-only auth flow. */
-
 import 'server-only';
 
+/** Paths that are not part of this application's invitation-only auth flow. */
 export const DISABLED_PATHS: readonly string[] = [
   '/sign-up/email',
   '/sign-in/email',

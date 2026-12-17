@@ -528,13 +528,14 @@ function checkSpecifier(importer, specifier) {
   const rule = ruleKind(importer);
 
   if (specifier === 'server-only' || specifier === 'client-only') {
-    if (specifier === requiredMarkerFor(importer)) {
+    const requiredMarker = requiredMarkerFor(importer);
+    if (requiredMarker === specifier) {
       return null;
     }
-    if (rule === 'domain' || rule === 'application' || rule === 'shared') {
-      return `${rule} may not import external package "${specifier}"`;
+    if (requiredMarker === null) {
+      return `${rule} has no required runtime marker and may not import "${specifier}"`;
     }
-    return null;
+    return `expected required marker "${requiredMarker}", found "${specifier}"`;
   }
 
   if (specifier.startsWith('node:')) {
