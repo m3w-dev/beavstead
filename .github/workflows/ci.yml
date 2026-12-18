@@ -1,0 +1,92 @@
+name: Build and Test
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  verify:
+    name: Verify
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      BEAVSTEAD_PG_BIN: /usr/lib/postgresql/16/bin
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v7
+
+      - name: Set up pnpm
+        uses: pnpm/action-setup@v6.0.8
+        with:
+          version: 10.33.2
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: "24"
+          cache: pnpm
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Lint
+        run: pnpm lint
+
+      - name: Typecheck
+        run: pnpm typecheck
+
+      - name: Run unit tests
+        run: pnpm test
+
+      # test/platform/db/test-support.ts starts ephemeral PostgreSQL 16 clusters
+      # with initdb/pg_ctl from BEAVSTEAD_PG_BIN, without using a shared server.
+      - name: Ensure PostgreSQL 16 binaries
+        shell: bash
+        run: |
+          set -euo pipefail
+          pg_bin="${BEAVSTEAD_PG_BIN:-/usr/lib/postgresql/16/bin}"
+          if [ ! -x "$pg_bin/initdb" ] || [ ! -x "$pg_bin/pg_ctl" ]; then
+            sudo apt-get update
+            if ! sudo DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends postgresql-16; then
+              # Newer Ubuntu images may not ship PostgreSQL 16 in their default repositories.
+              . /etc/os-release
+              sudo install -d /usr/share/postgresql-common/pgdg
+              sudo curl -fsSL -o /usr/share/postgresql-common/pgdg/apt.postgresql.org.asc \
+                https://www.postgresql.org/media/keys/ACCC4CF8.asc
+              echo "deb [signed-by=/usr/share/postgresql-common/pgdg/apt.postgresql.org.asc] https://apt.postgresql.org/pub/repos/apt ${VERSION_CODENAME}-pgdg main" \
+                | sudo tee /etc/apt/sources.list.d/pgdg.list > /dev/null
+              sudo apt-get update
+              sudo DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends postgresql-16
+            fi
+          fi
+          if [ ! -x "$pg_bin/initdb" ] || [ ! -x "$pg_bin/pg_ctl" ]; then
+            echo "::error::PostgreSQL 16 binaries not found under $pg_bin"
+            exit 1
+          fi
+          echo "BEAVSTEAD_PG_BIN=$pg_bin" >> "$GITHUB_ENV"
+          "$pg_bin/initdb" --version
+          "$pg_bin/pg_ctl" --version
+
+      - name: Run database integration tests
+        run: pnpm test:db
+
+      - name: Verify module boundaries
+        run: pnpm verify:boundaries
+
+      - name: Build app
+        run: pnpm build
+
+      - name: Build worker
+        run: pnpm build:worker
+
+      # Boots .next/standalone/server.js under both profiles, so pnpm build must run first.
+      - name: Verify deployment profiles
+        run: pnpm verify:profiles
