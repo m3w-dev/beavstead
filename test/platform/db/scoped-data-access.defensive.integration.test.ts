@@ -8,8 +8,16 @@ import type { DataScope, ScopedTable } from '../../../src/platform/db/scoped-dat
 import {
   captureFailure,
   HOUSEHOLD_A,
+  HOUSEHOLD_B,
   HOUSEHOLD_TABLE,
+  PERSONAL_TABLE,
+  ROW_A2,
+  ROW_A3,
+  ROW_B1,
+  SUBJECT_1,
+  SUBJECT_2,
 } from './scoped-data-access-support';
+import type { ProbeRow } from './scoped-data-access-support';
 import { startScopedTestDatabase } from './scoped-data-access-db-support';
 import type { ScopedTestDatabase } from './scoped-data-access-db-support';
 
@@ -134,6 +142,66 @@ describe.skipIf(!enabled)('scoped data access validation (integration)', () => {
           select to_regclass('scope_probe') is not null as present
         `;
         expect(relation[0]?.present).toBe(true);
+      });
+    },
+    30_000,
+  );
+
+  it(
+    'retains the validated scope snapshot after caller mutation',
+    async () => {
+      await db().runScenario(async (sql) => {
+        const scope = {
+          householdId: HOUSEHOLD_A,
+          subjectId: SUBJECT_1 as string | null,
+        };
+        const access = createScopedDataAccess(sql, scope);
+
+        scope.householdId = HOUSEHOLD_B;
+        scope.subjectId = SUBJECT_2;
+
+        const householdRows = await access.select<ProbeRow>(HOUSEHOLD_TABLE);
+        expect(householdRows.map((row) => row.label).sort()).toEqual([
+          'a-household-only',
+          'a-subject-1',
+          'a-subject-2',
+        ]);
+
+        const personalRows = await access.select<ProbeRow>(PERSONAL_TABLE);
+        expect(personalRows.map((row) => row.label)).toEqual(['a-subject-1']);
+
+        await access.insert(HOUSEHOLD_TABLE, {
+          label: 'snapshot-household',
+          amount: 7,
+        });
+        expect(await db().rawRowByLabel(sql, 'snapshot-household')).toMatchObject({
+          household_id: HOUSEHOLD_A,
+          subject_id: null,
+        });
+
+        await access.insert(PERSONAL_TABLE, {
+          label: 'snapshot-personal',
+          amount: 8,
+        });
+        expect(await db().rawRowByLabel(sql, 'snapshot-personal')).toMatchObject({
+          household_id: HOUSEHOLD_A,
+          subject_id: SUBJECT_1,
+        });
+
+        expect(
+          await access.update<ProbeRow>(
+            HOUSEHOLD_TABLE,
+            { id: ROW_A2 },
+            { label: 'snapshot-updated' },
+          ),
+        ).toHaveLength(1);
+        expect((await db().rawRowById(sql, ROW_A2))?.label).toBe('snapshot-updated');
+
+        expect(await access.delete(HOUSEHOLD_TABLE, { id: ROW_B1 })).toBe(0);
+        expect(await db().rawRowById(sql, ROW_B1)).toBeDefined();
+
+        expect(await access.delete(HOUSEHOLD_TABLE, { id: ROW_A3 })).toBe(1);
+        expect(await db().rawRowById(sql, ROW_A3)).toBeUndefined();
       });
     },
     30_000,

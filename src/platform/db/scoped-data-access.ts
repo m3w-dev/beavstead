@@ -113,6 +113,10 @@ export function createScopedDataAccess(
   scope: DataScope,
 ): ScopedDataAccess {
   validateScope(scope);
+  const snapshot: DataScope = Object.freeze({
+    householdId: scope.householdId,
+    subjectId: scope.subjectId,
+  });
 
   return {
     async select<T = Record<string, unknown>>(
@@ -121,13 +125,13 @@ export function createScopedDataAccess(
     ): Promise<T[]> {
       const columns = validateTable(table);
       const validated = validateOptions(columns, options);
-      assertPersonalScope(table, scope);
+      assertPersonalScope(table, snapshot);
 
       const selection =
         validated.columns === undefined
           ? sql`*`
           : sql`${sql(validated.columns)}`;
-      const where = buildWhere(sql, table, scope, validated.where);
+      const where = buildWhere(sql, table, snapshot, validated.where);
       const tail = buildTail(sql, validated);
       const rows = await sql<Record<string, unknown>[]>`
         select ${selection}
@@ -144,13 +148,13 @@ export function createScopedDataAccess(
     ): Promise<T[]> {
       const columns = validateTable(table);
       const entries = validateFields(values, 'values', columns, true);
-      assertPersonalScope(table, scope);
+      assertPersonalScope(table, snapshot);
 
       const row: Record<string, QueryValue> = {
-        [HOUSEHOLD_COLUMN]: scope.householdId,
+        [HOUSEHOLD_COLUMN]: snapshot.householdId,
       };
       if (table.scope === 'personal') {
-        row[SUBJECT_COLUMN] = requireSubject(scope);
+        row[SUBJECT_COLUMN] = requireSubject(snapshot);
       }
       for (const [column, value] of entries) {
         row[column] = value as QueryValue;
@@ -170,13 +174,13 @@ export function createScopedDataAccess(
       const columns = validateTable(table);
       const whereEntries = validateFields(where, 'where', columns, true);
       const patchEntries = validateFields(patch, 'patch', columns, false);
-      assertPersonalScope(table, scope);
+      assertPersonalScope(table, snapshot);
 
       const assignments: Record<string, QueryValue> = {};
       for (const [column, value] of patchEntries) {
         assignments[column] = value as QueryValue;
       }
-      const scopeFilter = buildWhere(sql, table, scope, whereEntries);
+      const scopeFilter = buildWhere(sql, table, snapshot, whereEntries);
       const rows = await sql<Record<string, unknown>[]>`
         update ${sql(table.name)} set ${sql(assignments)}
         where ${scopeFilter}
@@ -194,9 +198,9 @@ export function createScopedDataAccess(
         where === undefined
           ? []
           : validateFields(where, 'where', columns, true);
-      assertPersonalScope(table, scope);
+      assertPersonalScope(table, snapshot);
 
-      const scopeFilter = buildWhere(sql, table, scope, whereEntries);
+      const scopeFilter = buildWhere(sql, table, snapshot, whereEntries);
       const result = await sql`
         delete from ${sql(table.name)}
         where ${scopeFilter}
