@@ -88,8 +88,18 @@ export function createActorFromSession(
     return null;
   }
 
-  const { householdId, sessionKind, userId, userHouseholdId, role, userKind } =
-    claims;
+  const {
+    sessionId,
+    householdId,
+    sessionKind,
+    userId,
+    userHouseholdId,
+    role,
+    userKind,
+  } = claims;
+  if (typeof sessionId !== 'string' || sessionId.trim() === '') {
+    return null;
+  }
   if (householdId === '' || householdId !== userHouseholdId) {
     return null;
   }

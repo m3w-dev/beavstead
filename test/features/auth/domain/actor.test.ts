@@ -169,6 +169,7 @@ describe('T-B4-03b invalid or missing claims fail closed', () => {
   const cases: [string, SessionClaims | null][] = [
     ['null claims', null],
     ['an empty household id', claims({ householdId: '', userHouseholdId: '' })],
+    ['an empty session id', claims({ sessionId: '' })],
     [
       'a session/user household mismatch',
       claims({ householdId: 'household-1', userHouseholdId: 'household-2' }),
