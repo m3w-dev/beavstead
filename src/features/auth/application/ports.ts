@@ -1,11 +1,15 @@
 import 'server-only';
 
+import type { Logger } from '../../../shared/observability/logger.ts';
+import type { Actor, SessionClaims } from '../domain/actor.ts';
 import type { Role } from '../domain/identity.ts';
 import type {
   CreateInviteInput,
   Invite,
   PendingInvite,
 } from '../domain/invite.ts';
+
+export type { Actor, SessionClaims };
 
 /** Generates and hashes opaque tokens such as invite links. */
 export interface TokenService {
@@ -95,10 +99,22 @@ export interface HouseholdPin {
   pinHash: string;
 }
 
+/** The PIN change and device-session revocation applied together. */
+export interface HouseholdPinChange {
+  householdId: string;
+  pinHash: string;
+  deviceUserId: string;
+}
+
 /** Persistence for the household PIN. */
 export interface PinStore {
   /** The single household's PIN hash, or null when none is configured. */
   readHouseholdPin(): Promise<HouseholdPin | null>;
+  /**
+   * Atomically replace the household PIN hash and delete the device user's
+   * sessions so a PIN change and revocation are never observed half-applied.
+   */
+  setHouseholdPinAndRevokeSessions(change: HouseholdPinChange): Promise<void>;
 }
 
 /** Invite operations the application exposes to adapters. */
@@ -111,4 +127,27 @@ export interface InviteService {
 /** Device-account operations the application exposes to adapters. */
 export interface DeviceService {
   ensureDeviceUser(householdId?: string): Promise<DeviceUser>;
+}
+
+/** Reads untrusted session claim values from a cookie header. */
+export interface SessionReader {
+  read(cookieHeader: string | null): Promise<SessionClaims | null>;
+}
+
+/** Resolves the actor for one request's cookie header. */
+export interface ActorResolver {
+  resolve(cookieHeader: string | null): Promise<Actor | null>;
+}
+
+/** Trace data available while a request is being handled. */
+export interface RequestScopeContext {
+  readonly traceId: string;
+  readonly logger: Logger;
+}
+
+/** Runs one request's work inside an isolated trace context. */
+export interface RequestScopeRunner {
+  run<T>(
+    operation: (context: RequestScopeContext) => Promise<T> | T,
+  ): Promise<T>;
 }

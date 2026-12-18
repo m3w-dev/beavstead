@@ -1,7 +1,11 @@
 import 'server-only';
 
 import type postgres from 'postgres';
-import type { HouseholdPin, PinStore } from '../../application/ports';
+import type {
+  HouseholdPin,
+  HouseholdPinChange,
+  PinStore,
+} from '../../application/ports';
 
 /** PostgreSQL-backed {@link PinStore}. */
 export function createPinStore(sql: postgres.Sql): PinStore {
@@ -17,6 +21,20 @@ export function createPinStore(sql: postgres.Sql): PinStore {
       }
 
       return { householdId: row.id, pinHash: row.pin_hash };
+    },
+
+    async setHouseholdPinAndRevokeSessions({
+      householdId,
+      pinHash,
+      deviceUserId,
+    }: HouseholdPinChange): Promise<void> {
+      await sql.begin(async (trx) => {
+        await trx`
+          update households set pin_hash = ${pinHash} where id = ${householdId}
+        `;
+
+        await trx`delete from sessions where user_id = ${deviceUserId}`;
+      });
     },
   };
 }

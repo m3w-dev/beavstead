@@ -7,6 +7,7 @@ import { createDeviceService } from '../../../../src/features/auth/application/d
 import type { InviteService } from '../../../../src/features/auth/application/invite-service';
 import { createInviteService } from '../../../../src/features/auth/application/invite-service';
 import type {
+  ActorResolver,
   PinHasher,
   PinStore,
   TokenService,
@@ -60,6 +61,8 @@ export interface AuthScope {
   readonly devices: DeviceService;
   /** Household PIN reader wired to this scope's database. */
   readonly pinStore: PinStore;
+  /** Actor resolver wired to this scope's auth instance. */
+  readonly actors: ActorResolver;
   /** Token generation and hashing used by the auth feature. */
   readonly tokenService: TokenService;
   /** PIN hashing and verification used by the auth feature. */
@@ -129,6 +132,7 @@ export async function startAuthHarness(): Promise<AuthHarness> {
         invites,
         devices,
         pinStore,
+        actors: bundle.actors,
         tokenService: nodeTokenService,
         pinHasher: nodePinHasher,
         request(path: string, init?: RequestInit): Promise<Response> {

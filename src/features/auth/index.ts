@@ -1,26 +1,33 @@
 import 'server-only';
 
 import { betterAuth } from 'better-auth';
-import { Kysely } from 'kysely';
-import { PostgresJSDialect } from 'kysely-postgres-js';
-import postgres from 'postgres';
 import { resolveDatabaseUrl } from '../../platform/db/connection';
 import { createMailer } from '../../platform/email';
 import type { Mailer } from '../../platform/email';
+import { createActorResolver } from './application/actor-service';
 import { createDeviceService } from './application/device-service';
 import { createInviteService } from './application/invite-service';
 import { readAuthConfig } from './config';
+import { createAuthDatabase } from './data/better-auth/auth-database';
 import { buildAuthOptions } from './data/better-auth/config';
 import type { AuthRateLimitOptions } from './data/better-auth/config';
+import { createBetterAuthSessionReader } from './data/better-auth/session-reader';
 import { nodePinHasher } from './data/crypto/pin-hasher';
 import { nodeTokenService } from './data/crypto/token-service';
 import { createDeviceStore } from './data/postgres/device-store';
 import { createInviteStore } from './data/postgres/invite-store';
 import { createPinStore } from './data/postgres/pin-store';
+import { withActor } from './network/server/actor-guard';
 import { pinPlugin } from './network/server/pin-plugin';
 import { buildTrustedOrigins } from './network/server/trusted-origins';
 
 export type { AuthRateLimitOptions };
+export type { Actor, Capability, Elevation, SessionClaims, SessionKind } from './domain/actor';
+export type { ActorResolver, RequestScopeContext, RequestScopeRunner, SessionReader } from './application/ports';
+export type { ActorServiceDependencies } from './application/actor-service';
+export type { ActorGuardDependencies, ActorRequestContext, ActorRequestHandler } from './network/server/actor-guard';
+export { createActorResolver };
+export { withActor };
 export { createAuthHandler } from './network/server/auth-route';
 /** Input accepted by {@link createAuth}. */
 export interface CreateAuthOptions {
@@ -46,32 +53,10 @@ export interface CreateAuthOptions {
  * Auth continues to see raw tokens.
  */
 export async function createAuth(options: CreateAuthOptions) {
-  const sql = postgres(options.databaseUrl);
-
-  let kysely: Kysely<any> | undefined;
-  let closed = false;
-
-  const close = async (): Promise<void> => {
-    if (closed) {
-      return;
-    }
-    closed = true;
-
-    if (kysely !== undefined) {
-      // Kysely's PostgresJS driver ends the underlying postgres client.
-      await kysely.destroy();
-      return;
-    }
-
-    await sql.end({ timeout: 5 });
-  };
+  const database = await createAuthDatabase(options.databaseUrl);
+  const sql = database.sql;
 
   try {
-    const client = new Kysely<any>({
-      dialect: new PostgresJSDialect({ postgres: sql }),
-    });
-    kysely = client;
-
     // Composition: the application services depend on ports, the data
     // adapters implement them against PostgreSQL and Node cryptography.
     const inviteStore = createInviteStore(sql);
@@ -84,7 +69,7 @@ export async function createAuth(options: CreateAuthOptions) {
 
     const authOptions = buildAuthOptions({
       sql,
-      kysely: client,
+      kysely: database.kysely,
       secret: options.secret,
       ...(options.baseURL === undefined ? {} : { baseURL: options.baseURL }),
       mailer: options.mailer,
@@ -105,9 +90,14 @@ export async function createAuth(options: CreateAuthOptions) {
         : { rateLimit: options.rateLimit }),
     });
 
-    return { auth: betterAuth(authOptions), sql, close };
+    const auth = betterAuth(authOptions);
+    const actors = createActorResolver({
+      sessions: createBetterAuthSessionReader(auth),
+    });
+
+    return { auth, sql, close: database.close, actors };
   } catch (error) {
-    await close();
+    await database.close();
     throw error;
   }
 }

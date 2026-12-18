@@ -30,8 +30,9 @@ src/
   `shared` and other `src/components`; it must not import features, platform,
   application, or data. Features' `presentation` may import `src/components`; other
   layers must not.
-- `src/platform` holds cross-cutting server infrastructure such as `db`, `email`, and
-  other shared adapters. It knows nothing about features or the app.
+- `src/platform` holds cross-cutting server infrastructure such as `db`, `email`,
+  `observability`, and other shared adapters. It knows nothing about features or the
+  app.
 - `src/shared` holds pure, runtime-neutral code: types, guards, formatting, and
   primitives with no Node, browser, React, database, or framework dependency. It may
   import pure libraries such as `zod`, but must stay free of Node, browser, React,
@@ -71,6 +72,11 @@ layer folders are not required and should not be created speculatively.
   not contain business rules.
 - `index.ts` is the public API and composition root: wire implementations to ports and
   re-export what other features or entrypoints may use. It contains no business logic.
+- The auth feature owns actor context (domain actor, application resolver,
+  `network/server` request guard); `platform/db` owns scoped data access;
+  `platform/observability` owns trace-scoped logging. Auth's pre-actor identity
+  queries (invite, device, PIN, session lookup) remain privileged `data`-layer
+  adapters.
 
 ## 3. Runtime boundary
 
@@ -84,7 +90,8 @@ Server-only (start the file with `import 'server-only';`):
 - `features/*/cli`
 - `features/*/index.ts`
 - `features/*/config.ts`
-- `platform/db`, `platform/email`, and other platform server adapters
+- `platform/db`, `platform/email`, `platform/observability`, and other platform server
+  adapters
 
 Client-only (start the file with `import 'client-only';` where appropriate):
 
@@ -134,9 +141,14 @@ Forbidden:
   layer other than `presentation` importing `src/components`.
 - Cross-feature deep imports. Import another feature only as `@/features/<name>`.
 - `next` or `react` in `application`, `data`, or `domain`.
-- `postgres`, `kysely`, or `better-auth` in `domain` or `application`. These
-  infrastructure exceptions live in `data` or `network`; application depends on the
-  port it defines.
+- `postgres`, `kysely`, or `kysely-postgres-js` (any subpath, including type-only
+  imports) outside a feature `data` layer or `src/platform/db/**`. They are
+  forbidden in feature roots, `config`, `cli`, `network`, `presentation`, `domain`,
+  `application`, `src/app`, `src/worker`, `src/shared`, `src/components`, and other
+  `src/platform` areas. Application code depends on a port instead.
+- `better-auth` or `@better-auth/*` in `domain`, `application`, or `shared`. Better
+  Auth is not a database driver: the auth feature uses it in `data`,
+  `network/server`, and its `index.ts` root, and `src/app` mounts the auth handler.
 - Import cycles between features. If two features need the same rule, move it to
   `shared` or a dedicated feature both may depend on.
 
