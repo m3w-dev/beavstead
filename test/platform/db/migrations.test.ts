@@ -3,6 +3,7 @@ import {
   DuplicateMigrationError,
   InvalidMigrationNameError,
   MigrationDriftError,
+  MigrationPlanError,
   MissingMigrationError,
   planMigrations,
 } from '../../../src/platform/db/migrations';
@@ -54,10 +55,10 @@ describe('planMigrations pending set', () => {
         migrationFile('0001_a.sql', 'aaa'),
         migrationFile('0002_b.sql', 'bbb'),
       ],
-      [appliedMigration('0001_a.sql', 'aaa'), appliedMigration('0003_c.sql', 'ccc')],
+      [appliedMigration('0001_a.sql', 'aaa'), appliedMigration('0002_b.sql', 'bbb')],
     );
 
-    expect(plan.pending.map((file) => file.name)).toEqual(['0002_b.sql']);
+    expect(plan.pending.map((file) => file.name)).toEqual(['0003_c.sql']);
     expect(plan.appliedCount).toBe(2);
     expect(plan.totalCount).toBe(3);
   });
@@ -122,5 +123,61 @@ describe('planMigrations consistency checks', () => {
     expect(() => planMigrations([migrationFile('bootstrap.sql')], [])).toThrow(
       InvalidMigrationNameError,
     );
+  });
+
+  it('rejects a pending migration with a lower prefix than the highest applied', () => {
+    let caught: unknown;
+    try {
+      planMigrations(
+        [migrationFile('0001_new.sql', 'aaa'), migrationFile('0002_applied.sql', 'bbb')],
+        [appliedMigration('0002_applied.sql', 'bbb')],
+      );
+    } catch (error) {
+      caught = error;
+    }
+
+    expect(caught).toBeInstanceOf(MigrationPlanError);
+    expect((caught as Error).message).toContain('0001_new.sql');
+  });
+
+  it('compares prefixes numerically when rejecting a lower pending migration', () => {
+    let caught: unknown;
+    try {
+      planMigrations(
+        [migrationFile('0002_late.sql', 'aaa'), migrationFile('0009_applied.sql', 'bbb')],
+        [appliedMigration('0009_applied.sql', 'bbb')],
+      );
+    } catch (error) {
+      caught = error;
+    }
+
+    expect(caught).toBeInstanceOf(MigrationPlanError);
+    expect((caught as Error).message).toContain('0002_late.sql');
+  });
+
+  it('accepts a pending migration with a higher prefix than applied migrations', () => {
+    const plan = planMigrations(
+      [migrationFile('0002_applied.sql', 'aaa'), migrationFile('0003_new.sql', 'bbb')],
+      [appliedMigration('0002_applied.sql', 'aaa')],
+    );
+
+    expect(plan.pending.map((file) => file.name)).toEqual(['0003_new.sql']);
+    expect(plan.appliedCount).toBe(1);
+    expect(plan.totalCount).toBe(2);
+  });
+
+  it('allows a pending migration sharing the highest applied prefix', () => {
+    const plan = planMigrations(
+      [migrationFile('0002_applied.sql', 'aaa'), migrationFile('0002_added.sql', 'bbb')],
+      [appliedMigration('0002_applied.sql', 'aaa')],
+    );
+
+    expect(plan.pending.map((file) => file.name)).toEqual(['0002_added.sql']);
+  });
+
+  it('accepts any prefix when the applied ledger is empty', () => {
+    const plan = planMigrations([migrationFile('0010_only.sql', 'aaa')], []);
+
+    expect(plan.pending.map((file) => file.name)).toEqual(['0010_only.sql']);
   });
 });

@@ -84,6 +84,14 @@ export class InvalidMigrationNameError extends MigrationPlanError {
   }
 }
 
+/** Raised when a pending migration sorts before an already-applied migration. */
+export class OutOfOrderMigrationError extends MigrationPlanError {
+  constructor(name: string, appliedName: string) {
+    super(`pending migration "${name}" is ordered before applied migration "${appliedName}"`);
+    this.name = 'OutOfOrderMigrationError';
+  }
+}
+
 /**
  * Read the numeric prefix that determines a migration's application order.
  *
@@ -174,6 +182,22 @@ export function planMigrations(
   for (const row of applied) {
     if (!names.has(row.name)) {
       throw new MissingMigrationError(row.name);
+    }
+  }
+
+  const highestApplied = applied.reduce<AppliedMigration | undefined>((highest, row) => {
+    if (highest === undefined || numericPrefix(row.name) > numericPrefix(highest.name)) {
+      return row;
+    }
+    return highest;
+  }, undefined);
+
+  if (highestApplied !== undefined) {
+    const highestPrefix = numericPrefix(highestApplied.name);
+    for (const file of sorted) {
+      if (!appliedByName.has(file.name) && numericPrefix(file.name) < highestPrefix) {
+        throw new OutOfOrderMigrationError(file.name, highestApplied.name);
+      }
     }
   }
 

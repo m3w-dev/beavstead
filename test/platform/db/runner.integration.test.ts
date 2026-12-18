@@ -379,4 +379,52 @@ describe.skipIf(!enabled)('migration runner (integration)', () => {
     },
     30_000,
   );
+
+  it(
+    'refuses a pending migration ordered before an applied migration before any transaction',
+    async () => {
+      const migrationsDir = fs.mkdtempSync(path.join(os.tmpdir(), 'beavstead-migrations-'));
+
+      try {
+        fs.writeFileSync(
+          path.join(migrationsDir, '0002_base.sql'),
+          'create table probe_base (id integer primary key);\n',
+        );
+        fs.writeFileSync(
+          path.join(migrationsDir, '0003_higher.sql'),
+          'create table probe_higher (id integer primary key);\n',
+        );
+
+        const databaseUrl = await db().createDatabase();
+
+        const first = runMigrateCli(databaseUrl, migrationsDir);
+        expect(first.status, first.stderr).toBe(0);
+        expect(await relationExists(databaseUrl, 'probe_base')).toBe(true);
+        expect(await relationExists(databaseUrl, 'probe_higher')).toBe(true);
+
+        const ledger = await coreMigrationRows(databaseUrl);
+        expect(ledger.map((row) => row.name)).toEqual(['0002_base.sql', '0003_higher.sql']);
+
+        const tablesBefore = await publicTableNames(databaseUrl);
+        const ledgerBefore = await coreMigrationRows(databaseUrl);
+
+        fs.writeFileSync(
+          path.join(migrationsDir, '0001_new.sql'),
+          'create table probe_new (id integer primary key);\n',
+        );
+
+        const second = runMigrateCli(databaseUrl, migrationsDir);
+        expect(second.status).not.toBe(0);
+        expect(second.stderr).toContain('0001_new.sql');
+
+        expect(await relationExists(databaseUrl, 'probe_new')).toBe(false);
+        expect(await relationExists(databaseUrl, 'probe_higher')).toBe(true);
+        expect(await publicTableNames(databaseUrl)).toEqual(tablesBefore);
+        expect(await coreMigrationRows(databaseUrl)).toEqual(ledgerBefore);
+      } finally {
+        fs.rmSync(migrationsDir, { recursive: true, force: true });
+      }
+    },
+    30_000,
+  );
 });
