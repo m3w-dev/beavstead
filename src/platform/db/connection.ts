@@ -2,6 +2,9 @@ import 'server-only';
 
 import postgres from 'postgres';
 
+/** A Postgres client usable by platform data-access modules. */
+export type DatabaseClient = postgres.Sql;
+
 /**
  * Thrown when required database configuration is absent.
  *
