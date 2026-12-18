@@ -60,7 +60,7 @@ Beavstead is invite-only. There is no self-service sign-up: an operator creates 
 
 ### Roles
 
-Every user carries one role — `admin`, `member`, or `limited` — assigned by the invite. The role is returned with the session. Actor/capability enforcement (which role may do what) is not implemented yet; it belongs to BEAV-4/BEAV-13. The reserved household device user is always `limited` with `kind: "device"`.
+Every user carries one role — `admin`, `member`, or `limited` — assigned by the invite. The role is returned with the session. Actor context and resolved capabilities are provided by BEAV-4; per-role and per-capability enforcement — navigation and route or handler checks — remains later work (BEAV-13 and others). The reserved household device user is always `limited` with `kind: "device"`.
 
 ### Invites and first admin
 
