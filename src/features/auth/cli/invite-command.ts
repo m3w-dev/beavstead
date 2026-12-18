@@ -1,6 +1,6 @@
 import 'server-only';
 
-import type postgres from 'postgres';
+import type { DatabaseClient } from '../../../platform/db/connection.ts';
 import { createInviteService } from '../application/invite-service.ts';
 import { nodeTokenService } from '../data/crypto/token-service.ts';
 import { createInviteStore } from '../data/postgres/invite-store.ts';
@@ -24,7 +24,7 @@ function inviteBaseUrl(env: NodeJS.ProcessEnv): string {
 
 /** Create and print an invite. */
 export async function runInviteCommand(
-  sql: postgres.Sql,
+  sql: DatabaseClient,
   input: InviteCommandInput,
 ): Promise<void> {
   const invites = createInviteService({

@@ -1,15 +1,13 @@
 import 'server-only';
 
 import { betterAuth } from 'better-auth';
-import { Kysely } from 'kysely';
-import { PostgresJSDialect } from 'kysely-postgres-js';
-import postgres from 'postgres';
 import { resolveDatabaseUrl } from '../../platform/db/connection';
 import { createMailer } from '../../platform/email';
 import type { Mailer } from '../../platform/email';
 import { createDeviceService } from './application/device-service';
 import { createInviteService } from './application/invite-service';
 import { readAuthConfig } from './config';
+import { createAuthDatabase } from './data/better-auth/auth-database';
 import { buildAuthOptions } from './data/better-auth/config';
 import type { AuthRateLimitOptions } from './data/better-auth/config';
 import { nodePinHasher } from './data/crypto/pin-hasher';
@@ -46,32 +44,10 @@ export interface CreateAuthOptions {
  * Auth continues to see raw tokens.
  */
 export async function createAuth(options: CreateAuthOptions) {
-  const sql = postgres(options.databaseUrl);
-
-  let kysely: Kysely<any> | undefined;
-  let closed = false;
-
-  const close = async (): Promise<void> => {
-    if (closed) {
-      return;
-    }
-    closed = true;
-
-    if (kysely !== undefined) {
-      // Kysely's PostgresJS driver ends the underlying postgres client.
-      await kysely.destroy();
-      return;
-    }
-
-    await sql.end({ timeout: 5 });
-  };
+  const database = await createAuthDatabase(options.databaseUrl);
+  const sql = database.sql;
 
   try {
-    const client = new Kysely<any>({
-      dialect: new PostgresJSDialect({ postgres: sql }),
-    });
-    kysely = client;
-
     // Composition: the application services depend on ports, the data
     // adapters implement them against PostgreSQL and Node cryptography.
     const inviteStore = createInviteStore(sql);
@@ -84,7 +60,7 @@ export async function createAuth(options: CreateAuthOptions) {
 
     const authOptions = buildAuthOptions({
       sql,
-      kysely: client,
+      kysely: database.kysely,
       secret: options.secret,
       ...(options.baseURL === undefined ? {} : { baseURL: options.baseURL }),
       mailer: options.mailer,
@@ -105,9 +81,9 @@ export async function createAuth(options: CreateAuthOptions) {
         : { rateLimit: options.rateLimit }),
     });
 
-    return { auth: betterAuth(authOptions), sql, close };
+    return { auth: betterAuth(authOptions), sql, close: database.close };
   } catch (error) {
-    await close();
+    await database.close();
     throw error;
   }
 }

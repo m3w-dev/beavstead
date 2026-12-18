@@ -95,10 +95,22 @@ export interface HouseholdPin {
   pinHash: string;
 }
 
+/** The PIN change and device-session revocation applied together. */
+export interface HouseholdPinChange {
+  householdId: string;
+  pinHash: string;
+  deviceUserId: string;
+}
+
 /** Persistence for the household PIN. */
 export interface PinStore {
   /** The single household's PIN hash, or null when none is configured. */
   readHouseholdPin(): Promise<HouseholdPin | null>;
+  /**
+   * Atomically replace the household PIN hash and delete the device user's
+   * sessions so a PIN change and revocation are never observed half-applied.
+   */
+  setHouseholdPinAndRevokeSessions(change: HouseholdPinChange): Promise<void>;
 }
 
 /** Invite operations the application exposes to adapters. */
