@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
-import { VERSION } from '../../src/lib/version';
+import { VERSION } from '../../src/shared/version';
 
 /**
  * End-to-end smoke tests for the worker entrypoint.

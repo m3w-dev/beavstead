@@ -1,6 +1,6 @@
-import { readConfig, type ProfileConfig } from '@/lib/config';
-import { exitOnConfigError } from '@/lib/fatal';
-import { hostedBootNotice } from '@/lib/health';
+import { readConfig, type ProfileConfig } from '@/platform/config/profile';
+import { exitOnConfigError } from '@/platform/config/fatal';
+import { hostedBootNotice } from '@/platform/health';
 
 /**
  * Next.js instrumentation hook, invoked once per server runtime at startup.
