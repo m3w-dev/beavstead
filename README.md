@@ -213,7 +213,7 @@ Migration files live in `src/platform/db/migrations/` as numeric-prefixed `.sql`
 
 The auth schema is applied by the same `pnpm db:migrate`: `0003_auth_schema.sql` adds the Better Auth tables (`accounts`, `verifications`) and the auth columns on `users`, `sessions`, and `households`; invites are created by the core schema.
 
-Migrations are forward-only and additive: never edit an applied file. The runner records a SHA-256 checksum for each applied migration and refuses to run if an applied file changed or disappeared. There is no rollback tooling.
+Migrations are forward-only and additive: never edit an applied file. The runner records a SHA-256 checksum for each applied migration and refuses to run if an applied file changed or disappeared, or if a pending file's numeric prefix is lower than the highest already-applied migration's prefix (equal prefixes are allowed). There is no rollback tooling.
 
 Exactly one household is seeded, enforced by a unique index on a constant expression.
 
