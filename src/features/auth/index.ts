@@ -4,21 +4,30 @@ import { betterAuth } from 'better-auth';
 import { resolveDatabaseUrl } from '../../platform/db/connection';
 import { createMailer } from '../../platform/email';
 import type { Mailer } from '../../platform/email';
+import { createActorResolver } from './application/actor-service';
 import { createDeviceService } from './application/device-service';
 import { createInviteService } from './application/invite-service';
 import { readAuthConfig } from './config';
 import { createAuthDatabase } from './data/better-auth/auth-database';
 import { buildAuthOptions } from './data/better-auth/config';
 import type { AuthRateLimitOptions } from './data/better-auth/config';
+import { createBetterAuthSessionReader } from './data/better-auth/session-reader';
 import { nodePinHasher } from './data/crypto/pin-hasher';
 import { nodeTokenService } from './data/crypto/token-service';
 import { createDeviceStore } from './data/postgres/device-store';
 import { createInviteStore } from './data/postgres/invite-store';
 import { createPinStore } from './data/postgres/pin-store';
+import { withActor } from './network/server/actor-guard';
 import { pinPlugin } from './network/server/pin-plugin';
 import { buildTrustedOrigins } from './network/server/trusted-origins';
 
 export type { AuthRateLimitOptions };
+export type { Actor, Capability, Elevation, SessionClaims, SessionKind } from './domain/actor';
+export type { ActorResolver, RequestScopeContext, RequestScopeRunner, SessionReader } from './application/ports';
+export type { ActorServiceDependencies } from './application/actor-service';
+export type { ActorGuardDependencies, ActorRequestContext, ActorRequestHandler } from './network/server/actor-guard';
+export { createActorResolver };
+export { withActor };
 export { createAuthHandler } from './network/server/auth-route';
 /** Input accepted by {@link createAuth}. */
 export interface CreateAuthOptions {
@@ -81,7 +90,12 @@ export async function createAuth(options: CreateAuthOptions) {
         : { rateLimit: options.rateLimit }),
     });
 
-    return { auth: betterAuth(authOptions), sql, close: database.close };
+    const auth = betterAuth(authOptions);
+    const actors = createActorResolver({
+      sessions: createBetterAuthSessionReader(auth),
+    });
+
+    return { auth, sql, close: database.close, actors };
   } catch (error) {
     await database.close();
     throw error;
