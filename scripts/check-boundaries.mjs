@@ -7,8 +7,9 @@ import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
-const srcDir = path.join(repoRoot, 'src');
+const scriptRepoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+let scanRoot = scriptRepoRoot;
+let srcDir = path.join(scanRoot, 'src');
 
 const LAYERS = new Set([
   'domain',
@@ -31,6 +32,9 @@ const FORBIDDEN_SHARED_PACKAGES = [
   'better-auth',
   '@better-auth/',
 ];
+
+// Database drivers may only be imported from feature data layers or platform db.
+const DATABASE_DRIVER_PACKAGES = ['postgres', 'kysely', 'kysely-postgres-js'];
 
 // Layers that may import another feature's public index.ts.
 const CROSS_FEATURE_INDEX_IMPORTERS = new Set([
@@ -67,7 +71,7 @@ function toPosix(value) {
 }
 
 function relativeToRoot(file) {
-  return toPosix(path.relative(repoRoot, file));
+  return toPosix(path.relative(scanRoot, file));
 }
 
 /** @returns {{kind: string, feature?: string, layer?: string, sublayer?: string, root?: string}} */
@@ -387,6 +391,19 @@ function isForbiddenSharedPackage(specifier) {
   );
 }
 
+function isDatabaseDriverSpecifier(specifier) {
+  return DATABASE_DRIVER_PACKAGES.some(
+    (pkg) => specifier === pkg || specifier.startsWith(`${pkg}/`),
+  );
+}
+
+function isDatabaseDriverAllowed(importer) {
+  return (
+    (importer.kind === 'platform' && importer.rel.startsWith('src/platform/db/')) ||
+    (importer.kind === 'feature-layer' && importer.layer === 'data')
+  );
+}
+
 function isAllowedPresentationDataTarget(target) {
   return (
     /^src\/features\/[^/]+\/data\/(?:queries|mutations)\//.test(target.rel) ||
@@ -545,6 +562,10 @@ function checkSpecifier(importer, specifier) {
     return null;
   }
 
+  if (isDatabaseDriverSpecifier(specifier) && !isDatabaseDriverAllowed(importer)) {
+    return `database driver imports are only allowed in the data layer or platform db (found "${describePackage(specifier)}")`;
+  }
+
   if (!isInternalSpecifier(specifier)) {
     if (rule === 'domain' || rule === 'application') {
       return `${rule} may not import external package "${describePackage(specifier)}"`;
@@ -670,7 +691,46 @@ function findFeatureCycles(edges) {
   return violations;
 }
 
+function parseArgs(argv) {
+  let root = null;
+  for (let index = 0; index < argv.length; index += 1) {
+    const arg = argv[index];
+    if (arg === '--root') {
+      if (root !== null) {
+        return { error: 'duplicate --root option' };
+      }
+      const value = argv[index + 1];
+      if (value === undefined || value === '' || value.startsWith('-')) {
+        return { error: 'missing value for --root' };
+      }
+      root = value;
+      index += 1;
+      continue;
+    }
+    return { error: `unknown argument "${arg}"` };
+  }
+  return { root };
+}
+
 function main() {
+  const { root, error } = parseArgs(process.argv.slice(2));
+  if (error !== undefined) {
+    console.error(`FAIL invalid arguments: ${error}`);
+    console.error('Usage: check-boundaries.mjs [--root <dir>]');
+    process.exitCode = 1;
+    return;
+  }
+
+  const candidateRoot = root === null ? scriptRepoRoot : path.resolve(root);
+  if (!existsSync(candidateRoot) || !statSync(candidateRoot).isDirectory()) {
+    console.error(`FAIL precondition: root directory "${root ?? candidateRoot}" not found.`);
+    process.exitCode = 1;
+    return;
+  }
+
+  scanRoot = candidateRoot;
+  srcDir = path.join(scanRoot, 'src');
+
   if (!existsSync(srcDir)) {
     console.error(`FAIL precondition: ${relativeToRoot(srcDir)} not found.`);
     process.exitCode = 1;
