@@ -636,7 +636,8 @@ function requiredMarkerFor(importer) {
   if (
     importer.kind === 'platform' &&
     (importer.rel.startsWith('src/platform/db/') ||
-      importer.rel.startsWith('src/platform/email/'))
+      importer.rel.startsWith('src/platform/email/') ||
+      importer.rel.startsWith('src/platform/observability/'))
   ) {
     return 'server-only';
   }

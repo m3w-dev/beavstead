@@ -148,4 +148,27 @@ describe('check-boundaries driver import guard', () => {
       },
     );
   });
+
+  describe('platform observability runtime marker', () => {
+    const file = 'src/platform/observability/trace.ts';
+
+    it('rejects the module without a server-only marker', () => {
+      withRoot({ [file]: 'export const enabled = true;\n' }, (root) => {
+        const { status, output } = runChecker(root);
+        expect(status).not.toBe(0);
+        expect(output).toContain(file);
+        expect(output).toContain('missing required "server-only" marker import');
+      });
+    });
+
+    it('accepts the module with a server-only marker', () => {
+      withRoot(
+        { [file]: "import 'server-only';\nexport const enabled = true;\n" },
+        (root) => {
+          const { status } = runChecker(root);
+          expect(status).toBe(0);
+        },
+      );
+    });
+  });
 });
