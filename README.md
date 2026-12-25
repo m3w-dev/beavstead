@@ -138,7 +138,7 @@ curl -i -b cookies.txt \
 
 ### Email transport
 
-`EMAIL_TRANSPORT=console` writes sign-in codes to the server log and is development-only; anyone with log access can read the codes, and no mail is sent. For real delivery use `EMAIL_TRANSPORT=resend` with `RESEND_API_KEY` and `EMAIL_FROM` set. The direct Resend HTTP call is provisional until BEAV-7 routes mail through the egress broker.
+`EMAIL_TRANSPORT=console` writes sign-in codes to the server log and is development-only; anyone with log access can read the codes, and no mail is sent. For real delivery use `EMAIL_TRANSPORT=resend` with `RESEND_API_KEY` and `EMAIL_FROM` set. The Resend transport sends through the egress broker under the static core allowlist `https://api.resend.com` (see [Egress broker](#egress-broker)); it has no direct HTTP path, and a non-2xx Resend response surfaces as a mailer error carrying the status only (`Resend returned <status>`), never response-body detail.
 
 ### Cookies
 
@@ -157,6 +157,29 @@ Leaving `BETTER_AUTH_URL` unset is a development posture, not a deployment one. 
 | `postgres` | `postgres:17-alpine`, bound to `127.0.0.1:${POSTGRES_PORT:-5432}` only, data in the `pgdata` volume. |
 
 `app` and `worker` are two entrypoints of one image (`beavstead:dev`), not two images. The app now holds a database client for Better Auth and declares `depends_on: postgres` with a healthy condition; the worker still holds no database client and does not depend on Postgres. Operator-run `pnpm db:migrate` remains how the schema reaches the database; the app does not migrate on boot. The application data layer beyond auth is separate future work.
+
+## Egress broker
+
+Outbound HTTP from the app goes through the egress broker in `src/features/egress`. There is no HTTP route or UI that accepts egress requests.
+
+- **Allowlist.** The core email principal is allowed the static origin `https://api.resend.com`. A mod principal is allowed the exact canonical HTTPS origins listed in `mod_installations.manifest.egress` for its household and mod; an invalid entry — a wildcard, path, query, userinfo, or non-default port — invalidates the whole manifest's allowlist, and a missing or disabled installation allows nothing.
+- **URLs.** HTTPS on the default port only; userinfo is refused.
+- **Addresses.** Every resolved address must be public, in every profile: RFC1918 private ranges, loopback, link-local (including cloud metadata), CGNAT, TEST-NETs, benchmarking, reserved and multicast ranges, IPv6 ULA, IPv4-mapped IPv6, and documentation and NAT64 ranges are denied, as is anything outside IPv6 global unicast. Hostnames are resolved by DNS once per request, every returned address is checked, and the first validated address is pinned for every hop. Private-network egress for self-hosted setups is not supported.
+- **Redirects.** Same origin only, at most 3 (up to 4 requests), with loop detection.
+- **Limits.** One 10 s deadline covers the whole request, and request bodies and each response hop are capped at 1 MiB.
+- **Secret headers.** `{{secret:name}}` interpolates only inside request header values. Names match `[A-Za-z0-9._-]{1,128}` and resolve per requesting principal (household and mod for a mod caller). Unknown names, malformed references, leftover markers after substitution, and CR/LF in header values or resolved secrets are refused; `{{secret:` is refused in the URL, body, and redirect locations, and caller-supplied `host`, `content-length`, `transfer-encoding`, and `connection` headers are rejected.
+- **Logging.** A completed request logs method, origin, path without its query string, status, and duration; a failed one logs the error code and duration. Headers, bodies, query strings, and secret values are not logged.
+
+Only core Resend email is composed through the broker today: the auth feature builds `createCoreEgressBroker` and sends as the core `email` principal, with no secret resolver wired, so a `{{secret:...}}` reference there fails. The manifest-backed allowlist adapter is exported for mod callers but no entrypoint composes it yet.
+
+## Secrets vault
+
+`src/features/vault` stores per-mod secrets encrypted with AES-256-GCM in the `secrets` table, which `pnpm db:migrate` already creates (`0001_core_schema.sql`). No HTTP route or UI exposes it yet.
+
+- **Keys.** `VAULT_KEYS` is a JSON object mapping canonical positive integer versions to standard base64 32-byte keys, for example `{"1":"<output of openssl rand -base64 32>"}`. `VAULT_ACTIVE_KEY_VERSION` selects the version used for new writes and defaults to the highest configured version; it must name a configured version. Keep old versions configured so rows encrypted under them stay decryptable.
+- **Fail closed.** `readVaultKeyConfig` rejects a missing or empty `VAULT_KEYS`, and an invalid key or version, with a `VaultKeyConfigError` naming the variable; messages never include key material. Nothing in the app or worker entrypoints calls it yet, so boot does not require the variables: `.env.example` documents both, and Compose passes them through to `app` only (empty values included), so an unused vault does not block startup.
+- **Write-only writer.** `createVaultWriter` returns metadata only — `{ name, keyVersion, updatedAt }` from `write` and `list`, a boolean from `remove` — and has no method that returns a plaintext value. Ciphertext is authenticated with the household, mod, name, and key version as associated data.
+- **Broker seam.** `createBrokerSecretResolver`, built from the same key config, is the server-internal way to decrypt one secret for a household, mod, and name. The feature exports the key-config reader, the write-only writer, and this resolver; no entrypoint composes them yet.
 
 ## Bring your own tunnel
 

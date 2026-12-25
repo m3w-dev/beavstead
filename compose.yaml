@@ -59,6 +59,10 @@ services:
       # Only used when EMAIL_TRANSPORT=resend; empty otherwise.
       RESEND_API_KEY: "${RESEND_API_KEY:-}"
       EMAIL_FROM: "${EMAIL_FROM:-}"
+      # Optional vault key config; empty passes through so boot still succeeds
+      # when unused (vault operations then fail closed). Not required yet.
+      VAULT_KEYS: "${VAULT_KEYS:-}"
+      VAULT_ACTIVE_KEY_VERSION: "${VAULT_ACTIVE_KEY_VERSION:-}"
     ports:
       - "${APP_PORT:-8347}:8347"
     # The auth layer now reads and writes through the database, so wait for

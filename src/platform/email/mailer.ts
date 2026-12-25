@@ -28,8 +28,28 @@ export class MailerError extends Error {
   }
 }
 
+/** One outbound HTTP request sent through the mail egress port. */
+export interface MailerEgressRequest {
+  readonly method: string;
+  readonly url: string;
+  readonly headers: Readonly<Record<string, string>>;
+  readonly body?: string;
+}
+
+/** One buffered HTTP response returned by the mail egress port. */
+export interface MailerEgressResponse {
+  readonly status: number;
+  readonly headers: Readonly<Record<string, string>>;
+  readonly body: Uint8Array;
+}
+
+/** Sends one outbound HTTP request on behalf of a mail transport. */
+export interface MailerEgress {
+  send(request: MailerEgressRequest): Promise<MailerEgressResponse>;
+}
+
 /** Injectable seams for the mail transports. */
 export interface MailerDependencies {
-  fetch?: typeof fetch;
+  egress?: MailerEgress;
   log?: (message: string) => void;
 }
