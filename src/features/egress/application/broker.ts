@@ -16,6 +16,7 @@ import {
 } from './broker-request.ts';
 import {
   adjustRedirectState,
+  cancelResponseBody,
   discardResponseBody,
   isRedirectStatus,
   readFinalBody,
@@ -126,8 +127,15 @@ async function executeRequest(
     const location = readResponseHeader(hopResponse.headers, 'location');
 
     if (isRedirectStatus(hopResponse.status) && location !== undefined) {
-      const target = redirectTarget(state.url, location);
+      let target: URL;
+      try {
+        target = redirectTarget(state.url, location);
+      } catch (error) {
+        await cancelResponseBody(hopResponse.body);
+        throw error;
+      }
       if (seen.has(target.href) || redirectCount >= limits.maxRedirects) {
+        await cancelResponseBody(hopResponse.body);
         throw new EgressError(
           'REDIRECT_LIMIT_EXCEEDED',
           'Egress redirect limit exceeded.',
@@ -200,6 +208,7 @@ export function createEgressBroker(
         });
         return completed.response;
       } catch (caught) {
+        controller.abort();
         const error = normalizeFailure(caught, timedOut);
         logEgressFailure(deps.logger, {
           code: error.code,

@@ -80,8 +80,8 @@ export function createAesGcmCipher(config: VaultCipherKeyConfig): VaultCipher {
         decipher.setAuthTag(tag);
         const plaintext = Buffer.concat([decipher.update(body), decipher.final()]);
         return plaintext.toString('utf8');
-      } catch (cause) {
-        throw new VaultDecryptError('Unable to decrypt vault secret', { cause });
+      } catch {
+        throw new VaultDecryptError('Unable to decrypt vault secret');
       }
     },
   };

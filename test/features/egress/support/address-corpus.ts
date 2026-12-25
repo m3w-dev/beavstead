@@ -18,6 +18,10 @@ export const IPV4_DENIED_ADDRESSES = [
   '203.0.113.9',
   '198.18.0.5',
   '198.19.0.5',
+  '192.31.196.1',
+  '192.52.193.1',
+  '192.88.99.1',
+  '192.175.48.1',
   '240.0.0.1',
   '255.255.255.255',
 ] as const;
@@ -48,6 +52,10 @@ export const IPV6_DENIED_ADDRESSES = [
   '3ffe::1',
   '100::1',
   '2001:4:112::9',
+  '2001:1::1',
+  '2001:4::1',
+  '3fff::1',
+  '3fff:fff::1',
 ] as const;
 
 export const IPV4_MAPPED_DENIED_ADDRESSES = [

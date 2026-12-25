@@ -15,6 +15,7 @@ function assertEgressError(
   const error = caught as EgressError;
   expect(error.name).toBe('EgressError');
   expect(error.code).toBe(code);
+  expect(error.cause).toBeUndefined();
   return error;
 }
 

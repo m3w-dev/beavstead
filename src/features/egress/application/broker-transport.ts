@@ -170,4 +170,8 @@ export async function sendHop(
   return response;
 }
 
-export { discardResponseBody, readFinalBody } from './broker-body.ts';
+export {
+  cancelResponseBody,
+  discardResponseBody,
+  readFinalBody,
+} from './broker-body.ts';

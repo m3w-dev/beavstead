@@ -16,6 +16,19 @@ function releaseIterator(iterator: AsyncIterator<Uint8Array>): Promise<void> {
   }
 }
 
+/** Releases a response body without reading any chunks, best-effort. */
+export async function cancelResponseBody(
+  body: AsyncIterable<Uint8Array>,
+): Promise<void> {
+  let iterator: AsyncIterator<Uint8Array>;
+  try {
+    iterator = body[Symbol.asyncIterator]();
+  } catch {
+    return;
+  }
+  await releaseIterator(iterator);
+}
+
 /** Discards a redirect response body up to the response size cap. */
 export async function discardResponseBody(
   body: AsyncIterable<Uint8Array>,
@@ -31,7 +44,10 @@ export async function discardResponseBody(
         return;
       }
       const chunk = next.value;
-      total += chunk instanceof Uint8Array ? chunk.length : 0;
+      if (!(chunk instanceof Uint8Array)) {
+        throw transportError();
+      }
+      total += chunk.length;
       if (total > maxResponseBytes) {
         await releaseIterator(iterator);
         return;

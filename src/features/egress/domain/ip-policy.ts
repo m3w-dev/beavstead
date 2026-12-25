@@ -119,6 +119,15 @@ function isAllowedIPv4(octets: IPv4Octets): boolean {
   if (a === 192 && b === 0 && c === 2) {
     return false;
   }
+  if (
+    a === 192 &&
+    ((b === 31 && c === 196) ||
+      (b === 52 && c === 193) ||
+      (b === 88 && c === 99) ||
+      (b === 175 && c === 48))
+  ) {
+    return false;
+  }
   if (a === 198 && (b === 18 || b === 19)) {
     return false;
   }
@@ -134,7 +143,6 @@ function isAllowedIPv4(octets: IPv4Octets): boolean {
 function isAllowedIPv6(groups: readonly number[]): boolean {
   const g0 = groups[0]!;
   const g1 = groups[1]!;
-  const g2 = groups[2]!;
 
   // ::ffff:0:0/96 is always denied, even for mapped public IPv4 addresses.
   if (
@@ -154,16 +162,7 @@ function isAllowedIPv6(groups: readonly number[]): boolean {
   }
 
   if (g0 === 0x2001) {
-    if (g1 === 0x0000 || g1 === 0x0002 || g1 === 0x0003) {
-      return false;
-    }
-    if (g1 >= 0x0010 && g1 <= 0x001f) {
-      return false;
-    }
-    if (g1 >= 0x0020 && g1 <= 0x002f) {
-      return false;
-    }
-    if (g1 === 0x0004 && g2 === 0x0112) {
+    if (g1 <= 0x01ff) {
       return false;
     }
     if (g1 === 0x0db8) {
@@ -174,6 +173,9 @@ function isAllowedIPv6(groups: readonly number[]): boolean {
     return false;
   }
   if (g0 === 0x3ffe) {
+    return false;
+  }
+  if (g0 === 0x3fff && (g1 & 0xf000) === 0) {
     return false;
   }
   if (g0 === 0x0100) {

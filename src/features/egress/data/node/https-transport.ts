@@ -107,6 +107,20 @@ export function createNodeHopTransport(
               return;
             }
             settled = true;
+            response.on('error', () => {});
+            const abortResponse = () => {
+              response.destroy();
+            };
+            if (hopRequest.signal.aborted) {
+              response.destroy();
+            } else {
+              hopRequest.signal.addEventListener('abort', abortResponse, {
+                once: true,
+              });
+              response.once('close', () => {
+                hopRequest.signal.removeEventListener('abort', abortResponse);
+              });
+            }
             resolve({
               status: response.statusCode ?? 0,
               headers: normalizeResponseHeaders(response.headers),

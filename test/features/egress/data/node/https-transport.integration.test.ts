@@ -24,6 +24,23 @@ let server: ReturnType<typeof createServer> | undefined;
 let port = 0;
 let requestCount = 0;
 let observations: ObservedRequest[] = [];
+let streamClosed: Promise<void> | undefined;
+
+function withinMs<T>(
+  promise: Promise<T>,
+  ms: number,
+  message: string,
+): Promise<T> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const timeout = new Promise<never>((_resolve, reject) => {
+    timer = setTimeout(() => reject(new Error(message)), ms);
+  });
+  return Promise.race([promise, timeout]).finally(() => {
+    if (timer !== undefined) {
+      clearTimeout(timer);
+    }
+  });
+}
 
 function listeningPort(): number {
   if (server === undefined || port === 0) {
@@ -42,6 +59,14 @@ describe('T-036 node HTTPS hop transport (integration)', () => {
       { cert: BROKER_TEST_CERT_PEM, key: BROKER_TEST_KEY_PEM },
       (req, res) => {
         requestCount += 1;
+        if (req.url === '/stream') {
+          res.writeHead(200, { 'Content-Type': 'text/plain' });
+          streamClosed = new Promise<void>((resolve) => {
+            res.once('close', () => resolve());
+          });
+          res.write('partial');
+          return;
+        }
         const chunks: Buffer[] = [];
         req.on('data', (chunk: Buffer) => chunks.push(chunk));
         req.on('end', () => {
@@ -79,6 +104,7 @@ describe('T-036 node HTTPS hop transport (integration)', () => {
   beforeEach(() => {
     requestCount = 0;
     observations = [];
+    streamClosed = undefined;
   });
 
   afterAll(async () => {
@@ -168,6 +194,43 @@ describe('T-036 node HTTPS hop transport (integration)', () => {
       expect(error.cause).toBeUndefined();
       expect(requestCount).toBe(0);
       expect(observations).toHaveLength(0);
+    },
+    30_000,
+  );
+
+  it(
+    'destroys the Node response when the request signal aborts after headers without body iteration',
+    async () => {
+      const transport = createNodeHopTransport({ ca: BROKER_TEST_CERT_PEM });
+      const controller = new AbortController();
+
+      const response = await transport.send({
+        url: new URL(`https://broker-test.local:${listeningPort()}/stream`),
+        method: 'GET',
+        headers: [],
+        pinnedAddress: { address: '127.0.0.1', family: 4 },
+        signal: controller.signal,
+      });
+
+      expect(response.status).toBe(200);
+      expect(streamClosed).toBeDefined();
+
+      let closed = false;
+      void streamClosed!.then(() => {
+        closed = true;
+      });
+      await new Promise((resolve) => setTimeout(resolve, 20));
+      expect(closed).toBe(false);
+
+      controller.abort();
+
+      await withinMs(
+        streamClosed!,
+        1_000,
+        'server response remained open after abort',
+      );
+      expect(controller.signal.aborted).toBe(true);
+      expect(response.body).toBeDefined();
     },
     30_000,
   );

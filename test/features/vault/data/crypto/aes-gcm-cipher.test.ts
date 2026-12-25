@@ -36,7 +36,9 @@ function decryptError(fn: () => unknown): VaultDecryptError {
   }
 
   expect(caught).toBeInstanceOf(VaultDecryptError);
-  return caught as VaultDecryptError;
+  const error = caught as VaultDecryptError;
+  expect(error.cause).toBeUndefined();
+  return error;
 }
 
 function withCiphertext(

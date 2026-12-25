@@ -1,15 +1,14 @@
 import { EgressError } from './errors.ts';
 import { assertNoSecretReferenceOutsideHeaders } from './secret-reference.ts';
 
-function invalidUrlError(cause?: unknown): EgressError {
-  return new EgressError('INVALID_URL', 'Egress URL is invalid.', { cause });
+function invalidUrlError(): EgressError {
+  return new EgressError('INVALID_URL', 'Egress URL is invalid.');
 }
 
-function invalidAllowlistEntryError(cause?: unknown): EgressError {
+function invalidAllowlistEntryError(): EgressError {
   return new EgressError(
     'INVALID_ALLOWLIST_ENTRY',
     'Allowlist entry must be a canonical https origin.',
-    { cause },
   );
 }
 
@@ -18,8 +17,8 @@ export function validateEgressUrl(raw: string): URL {
   let url: URL;
   try {
     url = new URL(raw);
-  } catch (error) {
-    throw invalidUrlError(error);
+  } catch {
+    throw invalidUrlError();
   }
 
   if (url.protocol !== 'https:') {
@@ -78,8 +77,8 @@ export function normalizeAllowlistEntry(raw: unknown): string {
   let url: URL;
   try {
     url = new URL(raw);
-  } catch (error) {
-    throw invalidAllowlistEntryError(error);
+  } catch {
+    throw invalidAllowlistEntryError();
   }
 
   if (
@@ -98,8 +97,8 @@ export function normalizeAllowlistEntry(raw: unknown): string {
 
   try {
     return canonicalOriginOf(url);
-  } catch (error) {
-    throw invalidAllowlistEntryError(error);
+  } catch {
+    throw invalidAllowlistEntryError();
   }
 }
 
@@ -158,7 +157,6 @@ export function resolveSameOriginRedirect(
     throw new EgressError(
       'REDIRECT_NOT_ALLOWED',
       'Redirect location is not allowed.',
-      { cause: error },
     );
   }
 }

@@ -27,8 +27,8 @@ export interface VaultCipher {
 
 /** Thrown when an encrypted vault secret cannot be decrypted safely. */
 export class VaultDecryptError extends Error {
-  constructor(message = 'Unable to decrypt vault secret', options?: { cause?: unknown }) {
-    super(message, options);
+  constructor(message = 'Unable to decrypt vault secret') {
+    super(message);
     this.name = 'VaultDecryptError';
   }
 }

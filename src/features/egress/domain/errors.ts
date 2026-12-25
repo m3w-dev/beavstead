@@ -29,8 +29,8 @@ export type EgressErrorCode =
 export class EgressError extends Error {
   readonly code: EgressErrorCode;
 
-  constructor(code: EgressErrorCode, message: string, options?: ErrorOptions) {
-    super(message, options);
+  constructor(code: EgressErrorCode, message: string) {
+    super(message);
     this.code = code;
     this.name = 'EgressError';
   }
