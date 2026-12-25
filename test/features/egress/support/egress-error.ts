@@ -4,6 +4,20 @@ import {
   type EgressErrorCode,
 } from '../../../../src/features/egress/domain/errors';
 
+function assertEgressError(
+  caught: unknown,
+  code: EgressErrorCode,
+): EgressError {
+  expect(caught).toBeInstanceOf(EgressError);
+  if (!(caught instanceof EgressError)) {
+    throw new Error(`expected EgressError with code ${code}, got ${String(caught)}`);
+  }
+  const error = caught as EgressError;
+  expect(error.name).toBe('EgressError');
+  expect(error.code).toBe(code);
+  return error;
+}
+
 export function expectEgressError(
   fn: () => unknown,
   code: EgressErrorCode,
@@ -14,13 +28,18 @@ export function expectEgressError(
   } catch (error) {
     caught = error;
   }
+  return assertEgressError(caught, code);
+}
 
-  expect(caught).toBeInstanceOf(EgressError);
-  if (!(caught instanceof EgressError)) {
-    throw new Error(`expected EgressError with code ${code}, got ${String(caught)}`);
+export async function expectEgressErrorAsync(
+  fn: () => Promise<unknown>,
+  code: EgressErrorCode,
+): Promise<EgressError> {
+  let caught: unknown;
+  try {
+    await fn();
+  } catch (error) {
+    caught = error;
   }
-  const error = caught as EgressError;
-  expect(error.name).toBe('EgressError');
-  expect(error.code).toBe(code);
-  return error;
+  return assertEgressError(caught, code);
 }
