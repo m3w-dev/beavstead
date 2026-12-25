@@ -1,6 +1,19 @@
 import 'server-only';
 
 import { createCipheriv, createDecipheriv, randomBytes } from 'node:crypto';
+import {
+  VaultDecryptError,
+  type EncryptedSecret,
+  type SecretEncryptionContext,
+  type VaultCipher,
+} from '../../application/ports';
+
+export {
+  VaultDecryptError,
+  type EncryptedSecret,
+  type SecretEncryptionContext,
+  type VaultCipher,
+};
 
 const ALGORITHM = 'aes-256-gcm';
 const IV_LENGTH = 12;
@@ -11,30 +24,6 @@ const MIN_PACKED_LENGTH = IV_LENGTH + TAG_LENGTH;
 export interface VaultCipherKeyConfig {
   readonly activeVersion: number;
   readonly keys: ReadonlyMap<number, Buffer>;
-}
-
-export interface SecretEncryptionContext {
-  readonly householdId: string;
-  readonly modId: string;
-  readonly name: string;
-}
-
-export interface EncryptedSecret {
-  readonly ciphertext: Uint8Array;
-  readonly keyVersion: number;
-}
-
-export interface VaultCipher {
-  encrypt(plaintext: string, context: SecretEncryptionContext): EncryptedSecret;
-  decrypt(encrypted: EncryptedSecret, context: SecretEncryptionContext): string;
-}
-
-/** Thrown when an encrypted vault secret cannot be decrypted safely. */
-export class VaultDecryptError extends Error {
-  constructor(message = 'Unable to decrypt vault secret', options?: { cause?: unknown }) {
-    super(message, options);
-    this.name = 'VaultDecryptError';
-  }
 }
 
 function buildAad(context: SecretEncryptionContext, keyVersion: number): Buffer {
