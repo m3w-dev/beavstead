@@ -3,7 +3,9 @@ import 'server-only';
 import { betterAuth } from 'better-auth';
 import { resolveDatabaseUrl } from '../../platform/db/connection';
 import { createMailer } from '../../platform/email';
-import type { Mailer } from '../../platform/email';
+import type { Mailer, MailerDependencies } from '../../platform/email';
+import { createLogger } from '../../platform/observability/trace';
+import { createCoreEgressBroker } from '../egress';
 import { createActorResolver } from './application/actor-service';
 import { createDeviceService } from './application/device-service';
 import { createInviteService } from './application/invite-service';
@@ -119,9 +121,17 @@ async function createAuthFromEnvironment(): Promise<AuthBundle> {
     databaseUrl: resolveDatabaseUrl(process.env),
     secret: config.secret,
     ...(config.baseURL === undefined ? {} : { baseURL: config.baseURL }),
-    mailer: createMailer(config.mail),
+    mailer:
+      config.mail.transport === 'resend'
+        ? createMailer(config.mail, createResendMailerDependencies())
+        : createMailer(config.mail),
     cookieSecure: config.cookieSecure,
   });
+}
+
+function createResendMailerDependencies(): MailerDependencies {
+  const broker = createCoreEgressBroker({ logger: createLogger() });
+  return { egress: { send: (request) => broker.send({ ...request, principal: { kind: 'core', name: 'email' } }) } };
 }
 
 /**

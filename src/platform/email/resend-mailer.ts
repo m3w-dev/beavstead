@@ -1,7 +1,12 @@
 import 'server-only';
 
 import { MailerError } from './mailer';
-import type { Mailer, MailerDependencies, SignInCodeMessage } from './mailer';
+import type {
+  Mailer,
+  MailerDependencies,
+  MailerEgressResponse,
+  SignInCodeMessage,
+} from './mailer';
 
 /** Resolved settings required by the Resend transport. */
 export interface ResendMailerConfig {
@@ -23,10 +28,19 @@ function resendBody(from: string, message: SignInCodeMessage): string {
   });
 }
 
+function assertOk(response: MailerEgressResponse): void {
+  if (response.status < 200 || response.status > 299) {
+    throw new MailerError(`Resend returned ${response.status}`, {
+      status: response.status,
+    });
+  }
+}
+
 /**
  * Deliver sign-in codes through the Resend API.
  *
- * The code is sent to Resend and never written to the server log.
+ * The code is sent to Resend via the egress broker and never written to the
+ * server log.
  */
 export class ResendMailer implements Mailer {
   private readonly config: ResendMailerConfig;
@@ -46,34 +60,26 @@ export class ResendMailer implements Mailer {
       throw new MailerError('EMAIL_FROM is required for the Resend transport');
     }
 
-    const fetchImpl = this.dependencies.fetch ?? fetch;
+    const { egress } = this.dependencies;
+    if (egress === undefined) {
+      throw new MailerError('Egress broker is required for the Resend transport');
+    }
 
-    let response: Response;
+    let response: MailerEgressResponse;
     try {
-      response = await fetchImpl(RESEND_ENDPOINT, {
+      response = await egress.send({
         method: 'POST',
+        url: RESEND_ENDPOINT,
         headers: {
           authorization: `Bearer ${resendApiKey}`,
           'content-type': 'application/json',
         },
         body: resendBody(from, message),
-        signal: AbortSignal.timeout(10_000),
       });
-    } catch (error) {
-      throw new MailerError('Failed to reach the Resend API', { cause: error });
+    } catch {
+      throw new MailerError('Failed to reach the Resend API');
     }
 
-    if (!response.ok) {
-      let detail = '';
-      try {
-        detail = (await response.text()).trim();
-      } catch {
-        detail = '';
-      }
-      throw new MailerError(
-        `Resend returned ${response.status}${detail === '' ? '' : `: ${detail}`}`,
-        { status: response.status },
-      );
-    }
+    assertOk(response);
   }
 }
